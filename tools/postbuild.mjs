@@ -1,4 +1,4 @@
-// Turns dist/index.html into exit-zero.html: adds a hash-based Content Security Policy, fails on
+// Turns dist/index.html into command-quest.html: adds a hash-based Content Security Policy, fails on
 // any network API in the code (fetch, XMLHttpRequest, WebSocket, sendBeacon, EventSource) and on
 // any web URL that is not a W3C namespace identifier, and reports the size.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // optional: node tools/postbuild.mjs <in.html> <out.html> (the guard test uses this on a scratch copy)
 const inFile = process.argv[2] ?? path.join(root, 'dist/index.html');
-const out = process.argv[3] ?? path.join(root, 'exit-zero.html');
+const out = process.argv[3] ?? path.join(root, 'command-quest.html');
 let html = readFileSync(inFile, 'utf8');
 
 export const BANNED = ['fetch', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource'];

@@ -1,4 +1,4 @@
-# Contributing to Exit 0
+# Contributing to Command Quest
 
 Thanks for helping. Small pull requests are easiest to review: one idea per pull request.
 
@@ -15,7 +15,7 @@ Node.js 22 or later, and Google Chrome or Playwright's Chromium.
 
 ```bash
 npm ci
-npm run build   # unit tests, typecheck, Vite, then tools/postbuild.mjs → exit-zero.html
+npm run build   # unit tests, typecheck, Vite, then tools/postbuild.mjs → command-quest.html
 npm test        # every test group: unit, mutation, offline, both play-throughs, every screen size
 ```
 

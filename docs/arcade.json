@@ -1,0 +1,18 @@
+{
+  "title": "Command Quest",
+  "kind": "Typing",
+  "topics": ["Linux", "Bash", "Files and folders", "Command line"],
+  "blurb": "Walk the Operator down Shell Street and beat each enemy by typing a real Linux command before the timer runs out. Your answer runs in a simulated shell, so any form that does the job wins.",
+  "learn": "The everyday shell commands (pwd, ls, cd, cat, cp, mv, mkdir, rm) and chaining two with &&.",
+  "playTime": "10–15 min for World 1",
+  "controls": "Keyboard; phones and tablets with the on-screen keyboard",
+  "accent": "#2f6fd6",
+  "helpWanted": [
+    "World 2, Pipe Works: pipes and text (|, grep, head, sort, wc)",
+    "New enemies and challenges for Shell Street",
+    "Commands the simulated shell gets wrong compared with real bash and coreutils",
+    "Music and sound effects in the game's cozy toy style"
+  ],
+  "build": "npm ci && npm run build",
+  "output": "command-quest.html"
+}

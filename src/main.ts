@@ -1,4 +1,4 @@
-// Exit 0: entry point. Screens: title → game (levels) | practice; settings, help and pause as modals.
+// Command Quest: entry point. Screens: title → game (levels) | practice; settings, help and pause as modals.
 // Hash options for checks: #fast=1 (quick walks and cards), #theme=light|dark, #q=low.
 import './ui/style.css';
 import { Stage } from './render/stage.ts';

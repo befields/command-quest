@@ -153,7 +153,7 @@ async function typeAndRun(page, text) {
   check(!q.bloom && !q.blur && !q.shadows, 'Low graphics on: blur, shadows and bloom off');
   const other = MODE === 'easy' ? 'Expert' : 'Easy';
   await page.locator('.modal .seg button', { hasText: other }).first().click();
-  check(await page.evaluate(() => localStorage.getItem('exit-zero.mode')) === other.toLowerCase(), `mode switch is stored in localStorage (${other.toLowerCase()})`);
+  check(await page.evaluate(() => localStorage.getItem('command-quest.mode')) === other.toLowerCase(), `mode switch is stored in localStorage (${other.toLowerCase()})`);
   await page.goto(page.url().replace('q=low', '')); await page.waitForFunction(() => window.__ez && window.__ez.frames > 2);
   check(await page.evaluate(() => window.__ez.mode) === other.toLowerCase(), 'mode survives a reload');
 

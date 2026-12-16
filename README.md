@@ -1,4 +1,4 @@
-# Exit 0
+# Command Quest
 
 A typing adventure on the command line, in one offline HTML file.
 
@@ -27,13 +27,27 @@ Private learning game. Not for the Presentation Hub.
 - **Settings**: mode, Low graphics (turns off the tilt-shift blur, shadows and bloom), theme (light is a late afternoon, dark is dusk), music and sound volume.
 - Music and sound are made at run time with Web Audio; no audio files.
 
+## The worlds
+
+Command Quest is the game; each world is a place in it, one place per skill.
+
+| World | Place | Skill | Status |
+| --- | --- | --- | --- |
+| 1 | Shell Street | files and folders: `pwd`, `ls`, `cd`, `cat`, `cp`, `mv`, `mkdir`, `rm` | built |
+| 2 | Pipe Works | pipes and text: `\|`, `grep`, `head`, `sort`, `wc` | planned |
+| 3 | Permission Peak | permissions: `chmod`, `chown`, `sudo` | planned |
+| 4 | Seeker's Woods | finding things: `find`, `grep -r` | planned |
+| 5 | Service Harbor | services and packages: `systemctl`, `dnf` | planned |
+
+The list lives in `src/game/worlds.ts`.
+
 ## Build and test
 
 Node.js 22 or later, and Google Chrome or Playwright's Chromium for the browser checks.
 
 ```bash
 npm ci
-npm run build        # unit tests, typecheck, Vite, then tools/postbuild.mjs → exit-zero.html
+npm run build        # unit tests, typecheck, Vite, then tools/postbuild.mjs → command-quest.html
 npm test             # every group, two at a time
 node tests/run-all.cjs unit mutation offline   # some groups
 ```
@@ -54,7 +68,7 @@ Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=
 tools/install-linux.sh
 ```
 
-Copies `exit-zero.html` to `~/Games/ExitZero` and adds Exit 0 to the app launcher.
+Copies `command-quest.html` to `~/Games/CommandQuest` and adds Command Quest to the app launcher.
 
 ## How it is made
 
@@ -66,4 +80,4 @@ Copies `exit-zero.html` to `~/Games/ExitZero` and adds Exit 0 to the app launche
 
 ## Licence
 
-Apache License 2.0 (see `LICENSE`). It covers the code, the original art (the Operator model and its concept image, the enemies, the town, the icon), the music and the text. Exit 0 uses no Red Hat logos or Red Hat fonts. To contribute, see `CONTRIBUTING.md`.
+Apache License 2.0 (see `LICENSE`). It covers the code, the original art (the Operator model and its concept image, the enemies, the town, the icon), the music and the text. Command Quest uses no Red Hat logos or Red Hat fonts. To contribute, see `CONTRIBUTING.md`.

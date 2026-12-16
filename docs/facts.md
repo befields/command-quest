@@ -1,6 +1,6 @@
-# Exit 0: command facts
+# Command Quest: command facts
 
-This file lists every command form Exit 0 accepts. Each one was checked against the documentation on 2026-12-15: the Linux man pages at man7.org, the GNU coreutils manual and the GNU Bash reference manual.
+This file lists every command form Command Quest accepts. Each one was checked against the documentation on 2026-12-15: the Linux man pages at man7.org, the GNU coreutils manual and the GNU Bash reference manual.
 
 Each form was also run for real on Fedora, in a scratch directory made with `mktemp -d`:
 

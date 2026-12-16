@@ -1,8 +1,8 @@
 {
-  "name": "exit-zero",
+  "name": "command-quest",
   "version": "0.1.0",
   "private": true,
-  "description": "Exit 0: a typing combat game about command-line commands, in one offline HTML file",
+  "description": "Command Quest: a typing adventure about command-line commands, in one offline HTML file",
   "type": "module",
   "scripts": {
     "dev": "vite",

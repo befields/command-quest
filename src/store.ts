@@ -19,9 +19,9 @@ export interface Progress {
   worldDone: Record<Mode, boolean>;
 }
 
-const KEY_SETTINGS = 'exit-zero.settings';
-const KEY_PROGRESS = 'exit-zero.progress';
-export const MODE_KEY = 'exit-zero.mode';
+const KEY_SETTINGS = 'command-quest.settings';
+const KEY_PROGRESS = 'command-quest.progress';
+export const MODE_KEY = 'command-quest.mode';
 
 const DEFAULTS: Settings = { mode: 'easy', lowGraphics: false, theme: 'auto', music: 0.6, sound: 0.8 };
 

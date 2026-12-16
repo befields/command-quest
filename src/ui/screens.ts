@@ -19,7 +19,7 @@ export function titleScreen(o: { settings: Settings; progress: Progress; onPlay:
   const levels = h('div', { class: 'levels' }, ...WORLD1.levels.map((L, i) => h('button', { class: 'btn', disabled: i > unlocked, 'aria-label': `${L.boss ? 'Boss' : `Level ${i + 1}`}: ${L.name}${i > unlocked ? ' (locked)' : ''}`, onclick: () => o.onPlay(i) },
     L.name, h('small', {}, `${L.boss ? 'Boss' : `Level ${i + 1}`}${o.progress.best[`${L.id}:${mode}`] ? ` · best ${o.progress.best[`${L.id}:${mode}`]} s` : i > unlocked ? ' · locked' : ''}`))));
   const card = h('div', { class: 'card panel' },
-    h('h1', { class: 'logo', 'aria-label': 'Exit 0' }, 'exit ', h('span', { class: 'z' }, '0'), h('span', { class: 'cursor', 'aria-hidden': 'true' })),
+    h('h1', { class: 'logo', 'aria-label': 'Command Quest' }, h('span', { class: 'w1' }, 'command'), h('span', { class: 'z' }, 'quest'), h('span', { class: 'cursor', 'aria-hidden': 'true' })),
     h('p', { class: 'tagline' }, 'A typing adventure on the command line. World 1: Shell Street.'),
     h('div', { class: 'row', style: 'justify-content:center' }, pill), help,
     h('button', { class: 'btn primary', id: 'ez-play', style: 'width:100%;font-size:1.15em', onclick: () => o.onPlay(Math.min(unlocked, 3) === 3 && o.progress.worldDone[mode] ? 0 : Math.min(unlocked, 3)) },

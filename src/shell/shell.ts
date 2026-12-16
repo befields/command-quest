@@ -69,7 +69,7 @@ export class Shell {
         if (e.message.startsWith('UNSUPPORTED:')) {
           const op = e.message.slice(12);
           const what = op === '|' ? 'Pipes (|)' : op === '>' || op === '<' ? 'Redirection (> and <)' : `\`${op}\``;
-          this.err(`exit-zero: ${what} arrive in a later world. Shell Street runs one command at a time (use ; or && to chain).`);
+          this.err(`command-quest: ${what} arrive in a later world. Shell Street runs one command at a time (use ; or && to chain).`);
         } else this.err(`bash: ${e.message}`);
         code = 2;
       } else throw e;
@@ -184,10 +184,10 @@ export class Shell {
         case 'clear': this.cleared = true; return 0;
         case 'true': return 0;
         case 'false': return 1;
-        case 'exit': this.err('exit-zero: no leaving Shell Street mid-adventure. (Your last command\'s exit status is what counts: 0 means success.)'); return 1;
-        case 'man': case 'help': this.err(`exit-zero: use the man page power-up, or the Practice room, to read about ${args[0] ?? 'a command'}.`); return 1;
+        case 'exit': this.err('command-quest: no leaving Shell Street mid-adventure. (Your last command\'s exit status is what counts: 0 means success.)'); return 1;
+        case 'man': case 'help': this.err(`command-quest: use the man page power-up, or the Practice room, to read about ${args[0] ?? 'a command'}.`); return 1;
         default:
-          if (LATER[cmd]) { this.err(`exit-zero: ${cmd} is a real command, and it arrives in ${LATER[cmd]}.`); return 127; }
+          if (LATER[cmd]) { this.err(`command-quest: ${cmd} is a real command, and it arrives in ${LATER[cmd]}.`); return 127; }
           this.err(`bash: ${cmd}: command not found`); return 127;
       }
     } catch (e) {
@@ -308,7 +308,7 @@ export class Shell {
   // ---------------------------------------------------------------- cat
   private cat(args: string[]): number {
     const { flags, operands } = parseOptions('cat', args, SPECS.cat);
-    if (operands.length === 0) { this.err('exit-zero: cat with no file name waits for you to type its input. Give it a file name, like cat notes.txt.'); return 1; }
+    if (operands.length === 0) { this.err('command-quest: cat with no file name waits for you to type its input. Give it a file name, like cat notes.txt.'); return 1; }
     let code = 0; let num = 1;
     for (const op of operands) {
       const { n, notDir } = this.nodeStrict(op);

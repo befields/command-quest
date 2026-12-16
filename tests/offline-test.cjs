@@ -21,7 +21,7 @@ const { ROOT, GAME, launch, open, phase, check, done } = require('./lib.cjs');
   // the guard: a scratch copy of the build with each network API added must fail postbuild
   const dist = path.join(ROOT, 'dist', 'index.html');
   if (fs.existsSync(dist)) {
-    const scratch = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'exit-zero-build', 'guard-'));
+    const scratch = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'command-quest-build', 'guard-'));
     try {
       for (const w of ['fetch("x")', 'new XMLHttpRequest()', 'new WebSocket("x")', 'navigator.sendBeacon("x")', 'new EventSource("x")']) {
         const bad = path.join(scratch, 'bad.html');

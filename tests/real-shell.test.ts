@@ -31,7 +31,7 @@ const CASES = [
 ];
 
 function makeReal(): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'exit-zero-real-'));
+  const root = mkdtempSync(path.join(tmpdir(), 'command-quest-real-'));
   for (const [p, c] of Object.entries(SPEC)) {
     const full = path.join(root, p);
     if (c === null) mkdirSync(full, { recursive: true });

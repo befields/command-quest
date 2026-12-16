@@ -6,6 +6,7 @@ import { judge, tokenHit, type Verdict } from '../shell/judge.ts';
 import { roughTokens } from '../shell/parse.ts';
 import { isValidOption } from '../shell/options.ts';
 import { WORLD1, roundSeconds, type Challenge, type Level, type PowerKind } from './world1.ts';
+import { WORLDS } from './worlds.ts';
 import type { World } from '../render/world.ts';
 import type { Audio } from '../audio/audio.ts';
 import { Terminal } from '../ui/terminal.ts';
@@ -332,6 +333,7 @@ export class Game {
       h('p', {}, 'The Runaway Log Blob is archived. You used ls, cd, pwd, cat, cp, mv, mkdir and rm, and chained two commands with &&.'),
       h('div', { class: 'stats' }, h('div', {}, h('b', {}, `${secs.toFixed(1)} s`), 'boss time'), h('div', {}, h('b', {}, String(this.misses)), 'misses'), h('div', {}, h('b', {}, String(this.deaths)), 'restarts')),
       h('p', { class: 'muted' }, this.easy ? 'Ready for more? Try Expert mode: shorter timers, no syntax hints.' : 'Expert clear. Respect.'),
+      h('p', { class: 'muted' }, `Coming next: World ${WORLDS[1].n}, ${WORLDS[1].name} (${WORLDS[1].skill}).`),
       h('div', { class: 'row' }, h('button', { class: 'btn primary', id: 'ez-title', onclick: () => this.hooks.toTitle() }, 'Back to the title ', h('span', { class: 'kbd' }, 'Enter'))));
     this.showLayer(card, false);
     (card.querySelector('#ez-title') as HTMLButtonElement | null)?.focus();

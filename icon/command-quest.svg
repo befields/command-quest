@@ -6,8 +6,8 @@
   <rect x="16" y="16" width="480" height="480" rx="110" fill="url(#bg)"/>
   <rect x="64" y="262" width="384" height="182" rx="34" fill="#1e1a2e"/>
   <text x="92" y="378" font-family="DejaVu Sans Mono, monospace" font-size="84" font-weight="700" fill="#7be0a1">$</text>
-  <text x="150" y="378" font-family="DejaVu Sans Mono, monospace" font-size="84" font-weight="700" fill="#f3eefc">exit</text>
-  <text x="400" y="378" font-family="DejaVu Sans Mono, monospace" font-size="84" font-weight="700" fill="#ff6b5e" text-anchor="middle">0</text>
+  <text x="164" y="376" font-family="DejaVu Sans Mono, monospace" font-size="74" font-weight="700" fill="#ff6b5e">quest</text>
+  <rect x="404" y="320" width="26" height="60" rx="4" fill="#f3eefc"/>
   <ellipse cx="256" cy="214" rx="190" ry="44" fill="url(#hat)"/>
   <path d="M150 210 C150 120 170 82 256 82 C342 82 362 120 362 210 Z" fill="url(#hat)"/>
   <path d="M200 104 C230 124 282 124 312 104" stroke="#a81c17" stroke-width="10" fill="none" stroke-linecap="round"/>

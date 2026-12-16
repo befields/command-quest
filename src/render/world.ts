@@ -207,12 +207,13 @@ export class World implements View {
     return { pos: look.clone().add(new THREE.Vector3(0, 0.86, 0.62).normalize().multiplyScalar(dist)), look };
   }
 
-  private sideCache: { key: string; off: THREE.Vector3 } | null = null;
+  /** One view per enemy, picked when the fight starts, so the camera never swings mid-fight. */
+  private sideCache: { key: object; off: THREE.Vector3 } | null = null;
   /** Which way the combat camera looks at the fight from: side-on from the near side of the street
    *  when that view is clear of houses, else the first clear one of a few angles swung toward the
    *  enemy (so the hero's face shows) or, last, toward the hero; else the least blocked. */
   private combatView(look: THREE.Vector3, dir: THREE.Vector3, reach: number, hero: THREE.Vector3, foe: THREE.Vector3): THREE.Vector3 {
-    const key = `${look.x.toFixed(1)},${look.z.toFixed(1)}`;
+    const key: object = this.enemy ?? this;
     if (this.sideCache?.key === key) return this.sideCache.off;
     const a = new THREE.Vector3(-dir.z, 0, dir.x);
     const sides = a.z >= 0 ? [a, a.clone().negate()] : [a.clone().negate(), a];

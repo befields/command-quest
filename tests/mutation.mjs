@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const base = path.join(homedir(), '.cache', 'exit-zero-build');
+const base = path.join(homedir(), '.cache', 'command-quest-build');
 mkdirSync(base, { recursive: true });
 
 const MUTANTS = [

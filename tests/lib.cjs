@@ -5,12 +5,12 @@ const { execFileSync } = require('child_process');
 const { chromium } = require('playwright-core');
 
 const ROOT = path.resolve(__dirname, '..');
-const GAME = path.join(ROOT, 'exit-zero.html');
+const GAME = path.join(ROOT, 'command-quest.html');
 const GAME_URL = `file://${GAME}`;
 const SHOTS = path.join(ROOT, 'shots');
 
 async function launch() {
-  if (!fs.existsSync(GAME)) throw new Error('exit-zero.html missing: run npm run build first');
+  if (!fs.existsSync(GAME)) throw new Error('command-quest.html missing: run npm run build first');
   return chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--autoplay-policy=no-user-gesture-required'] });
 }
 
@@ -22,7 +22,7 @@ async function open(browser, { width = 1280, height = 720, mode = 'easy', theme 
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   // seed the mode once per tab, so a reload keeps whatever the game stored
-  await page.addInitScript((m) => { try { if (!sessionStorage.getItem('ez-seeded')) { localStorage.setItem('exit-zero.mode', m); sessionStorage.setItem('ez-seeded', '1'); } } catch {} }, mode);
+  await page.addInitScript((m) => { try { if (!sessionStorage.getItem('ez-seeded')) { localStorage.setItem('command-quest.mode', m); sessionStorage.setItem('ez-seeded', '1'); } } catch {} }, mode);
   const hash = [fast ? 'fast=1' : '', `theme=${theme}`, low ? 'q=low' : '', extra].filter(Boolean).join('&');
   await page.goto(`${GAME_URL}#${hash}`);
   await waitFrames(page, 3);

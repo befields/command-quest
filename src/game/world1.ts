@@ -74,7 +74,7 @@ const HOME_FS: FsSpec = {
   '/home/op/.profile': 'export EDITOR=nano\n',
   '/home/op/.secret': 'The fedora is red because the Operator got there first.\n',
   '/home/op/notes.txt': NOTES,
-  '/home/op/todo.txt': '1. learn ls\n2. learn cd\n3. reach Exit 0\n',
+  '/home/op/todo.txt': '1. learn ls\n2. learn cd\n3. beat the Log Blob\n',
   '/home/op/docs/readme.md': '# Docs\nEverything about Shell Street.\n',
   '/home/op/docs/plan.txt': 'Walk the street. Fix what breaks.\n',
   '/home/op/photos/cat.png': 'PNG cat',
