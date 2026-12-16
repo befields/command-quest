@@ -1,46 +1,74 @@
 // The simulated shell: expands words (tilde, $VARS, globs), runs command lists with `;`, `&&`,
-// `||`, and implements ls, cd, pwd, cat, cp, mv, mkdir, rm and rmdir with GNU coreutils / bash
-// behaviour and messages. Every command also records structured "effects" (what was listed, which
-// files were shown, which directory was printed) so the game can judge by meaning, not by text.
+// `||`, pipelines with `|`, redirections (`<`, `>`, `>>`, `2>`, `2>&1`, `&>`), and the commands of
+// all five worlds with GNU coreutils / bash behaviour and messages. Users, groups and permission
+// bits are checked; `sudo` runs one command as root. Every command also records structured
+// "effects" (what was listed, which files were shown, which directory was printed, which service or
+// package was looked at) so the game can judge by meaning, not by text.
 
-import { Fs, resolve, toPath, basename, isWithin, type FsNode, type DirNode, type FsSpec } from './fs.ts';
-import { parse, ParseError, type Word } from './parse.ts';
+import { Fs, resolve, toPath, basename, isWithin, modeString, size, UMASK, type FsNode, type DirNode, type FileNode, type FsSpec } from './fs.ts';
+import { parse, ParseError, wordText, type Word, type Simple, type Pipeline } from './parse.ts';
 import { parseOptions, OptError, SPECS } from './options.ts';
+import { TEXT_COMMANDS } from './text.ts';
+import { PERM_COMMANDS } from './perm.ts';
+import { FIND_COMMANDS } from './find.ts';
+import { System, SYSTEM_COMMANDS, type SystemSpec } from './system.ts';
+import { USERS } from './users.ts';
+export { USERS, GROUPS, type User } from './users.ts';
 
 export type Effect =
   | { kind: 'list'; path: string; names: string[]; long: boolean }
   | { kind: 'show'; path: string }
-  | { kind: 'where'; path: string };
+  | { kind: 'where'; path: string }
+  | { kind: 'query'; what: 'service' | 'package'; name: string };
 
 export interface Line { text: string; err: boolean }
 export interface RunResult { code: number; lines: Line[]; effects: Effect[]; stdout: string; stderr: string }
 
-export const COMMANDS = ['ls', 'cd', 'pwd', 'cat', 'cp', 'mv', 'mkdir', 'rm', 'rmdir', 'echo', 'clear', 'true', 'false'];
-/** Commands that are real but belong to later worlds: a friendly message instead of "command not found". */
-const LATER: Record<string, string> = {
-  grep: 'World 2', find: 'World 2', head: 'World 2', tail: 'World 2', less: 'World 2', wc: 'World 2', touch: 'World 2',
-  chmod: 'World 3', chown: 'World 3', sudo: 'World 3', ps: 'World 4', kill: 'World 4', top: 'World 4',
-};
+/** A command implemented in a module: returns its exit status. */
+export type CmdFn = (sh: Shell, args: string[]) => number;
 
-export interface ShellState { fs: Fs; cwd: string; oldpwd: string | null; home: string; user: string }
+const MODULES: Record<string, CmdFn> = { ...TEXT_COMMANDS, ...PERM_COMMANDS, ...FIND_COMMANDS, ...SYSTEM_COMMANDS };
+
+export const COMMANDS = ['ls', 'cd', 'pwd', 'cat', 'cp', 'mv', 'mkdir', 'rm', 'rmdir', 'echo', 'clear', 'true', 'false', ...Object.keys(MODULES)];
+/** Real commands Command Quest does not simulate: a friendly message instead of "command not found". */
+const NOT_HERE = ['less', 'more', 'vi', 'vim', 'nano', 'emacs', 'top', 'htop', 'ps', 'kill', 'killall', 'ssh', 'scp', 'curl', 'wget', 'git', 'tar', 'zip', 'unzip', 'gzip', 'ping', 'ip', 'awk', 'sed', 'tr', 'xargs', 'su', 'passwd', 'useradd', 'journalctl', 'yum', 'apt', 'apt-get', 'reboot', 'shutdown', 'ln', 'file', 'stat', 'du', 'df', 'diff', 'printf', 'history', 'alias', 'export', 'source', 'which', 'type', 'env'];
+/** Bash builtins: sudo can't run these (there is no program by that name). */
+const BUILTINS = ['cd', 'export', 'source', 'alias', 'history', 'type'];
+
+type Target = { kind: 'term' } | { kind: 'pipe' } | { kind: 'null' } | { kind: 'file'; node: FileNode };
 
 export class Shell {
   fs: Fs;
   cwd: string;
   oldpwd: string | null;
   home: string;
+  /** the login user */
   user: string;
+  /** who the current command runs as (root inside sudo) */
+  euser: string;
+  sys: System;
   cleared = false;
-  private out: Line[] = [];
-  private effects: Effect[] = [];
+  /** standard input of the command that is running (null: a terminal, nothing piped in) */
+  stdin: string | null = null;
+  /** did standard input come from a file (< name)? wc pads its counts differently for a pipe */
+  stdinFromFile = false;
+  /** is standard output the terminal? (ls prints one name per line when it is not) */
+  tty = true;
+  out: Line[] = [];
+  effects: Effect[] = [];
+  private depth = 0;
 
-  constructor(s: { fs: Fs; cwd: string; oldpwd?: string | null; home?: string; user?: string }) {
-    this.fs = s.fs; this.cwd = s.cwd; this.oldpwd = s.oldpwd ?? null; this.home = s.home ?? '/home/op'; this.user = s.user ?? 'op';
+  constructor(s: { fs: Fs; cwd: string; oldpwd?: string | null; home?: string; user?: string; sys?: System }) {
+    this.fs = s.fs; this.cwd = s.cwd; this.oldpwd = s.oldpwd ?? null; this.home = s.home ?? '/home/op'; this.user = s.user ?? 'op'; this.euser = this.user;
+    this.sys = s.sys ?? new System();
   }
 
-  static fromSpec(spec: FsSpec, cwd = '/home/op'): Shell { return new Shell({ fs: Fs.from(spec), cwd }); }
+  static fromSpec(spec: FsSpec, cwd = '/home/op', sys?: SystemSpec): Shell { return new Shell({ fs: Fs.from(spec), cwd, sys: System.from(sys) }); }
 
-  clone(): Shell { return new Shell({ fs: this.fs.clone(), cwd: this.cwd, oldpwd: this.oldpwd, home: this.home, user: this.user }); }
+  clone(): Shell { return new Shell({ fs: this.fs.clone(), cwd: this.cwd, oldpwd: this.oldpwd, home: this.home, user: this.user, sys: this.sys.clone() }); }
+
+  /** Everything the judge compares: files (with owners and modes), services and packages. */
+  snapshot(): string[] { return [...this.fs.snapshot(), ...this.sys.snapshot()]; }
 
   /** The prompt path as bash shows it: ~ for home. */
   promptPath(): string {
@@ -50,26 +78,22 @@ export class Shell {
   }
 
   run(line: string): RunResult {
-    this.out = []; this.effects = []; this.cleared = false;
+    this.out = []; this.effects = []; this.cleared = false; this.euser = this.user;
     let code = 0;
     try {
       const parsed = parse(line);
       let prevOp: string | null = null;
       for (const { cmd, op } of parsed.steps) {
         const skip = (prevOp === '&&' && code !== 0) || (prevOp === '||' && code === 0);
-        if (!skip) {
-          const argv: string[] = [];
-          for (const w of cmd.words) argv.push(...this.expand(w));
-          code = argv.length ? this.exec(argv) : 0;
-        }
+        if (!skip) code = this.runPipeline(cmd);
         prevOp = op;
       }
     } catch (e) {
       if (e instanceof ParseError) {
         if (e.message.startsWith('UNSUPPORTED:')) {
           const op = e.message.slice(12);
-          const what = op === '|' ? 'Pipes (|)' : op === '>' || op === '<' ? 'Redirection (> and <)' : `\`${op}\``;
-          this.err(`command-quest: ${what} arrive in a later world. Shell Street runs one command at a time (use ; or && to chain).`);
+          const what = op === '&' ? 'Background jobs (&)' : op === '`' || op === '$(' ? 'Command substitution' : 'Subshells ( )';
+          this.err(`command-quest: ${what} aren't part of Command Quest. Use ;, && or | to chain commands.`);
         } else this.err(`bash: ${e.message}`);
         code = 2;
       } else throw e;
@@ -79,9 +103,80 @@ export class Shell {
     return { code, lines: this.out, effects: this.effects, stdout, stderr };
   }
 
+  private runPipeline(p: Pipeline): number {
+    let input: string | null = null, code = 0;
+    p.cmds.forEach((s, k) => {
+      const r = this.runSimple(s, input, k === p.cmds.length - 1);
+      input = r.piped; code = r.code;
+    });
+    return code;
+  }
+
+  /** Run one simple command with its redirections. `piped` is what it wrote into the pipe. */
+  private runSimple(s: Simple, stdin: string | null, last: boolean): { code: number; piped: string } {
+    const argv: string[] = [];
+    for (const w of s.words) argv.push(...this.expand(w));
+    let outT: Target = last ? { kind: 'term' } : { kind: 'pipe' };
+    let errT: Target = { kind: 'term' };
+    let input = stdin, fromFile = false;
+    for (const r of s.redirs) {
+      if (r.op === '>&1') { errT = outT; continue; }
+      const ws = this.expand(r.target!);
+      const shown = wordText(r.target!);
+      if (ws.length !== 1) { this.err(`bash: ${shown}: ambiguous redirect`); return { code: 1, piped: '' }; }
+      const name = ws[0];
+      const parts = this.abs(name);
+      const isNull = toPath(parts) === '/dev/null';
+      if (r.op === '<') {
+        if (isNull) { input = ''; continue; }
+        const n = this.fs.get(parts);
+        if (!n) { this.err(`bash: ${name}: No such file or directory`); return { code: 1, piped: '' }; }
+        if (n.kind === 'dir') { this.err(`bash: ${name}: Is a directory`); return { code: 1, piped: '' }; }
+        if (!this.can(n, 'r', this.user)) { this.err(`bash: ${name}: Permission denied`); return { code: 1, piped: '' }; }
+        input = n.content; fromFile = true; continue;
+      }
+      let t: Target;
+      if (isNull) t = { kind: 'null' };
+      else {
+        // the shell opens the file as the login user, before the command (and before any sudo) runs
+        const n = this.fs.get(parts);
+        if (n && n.kind === 'dir') { this.err(`bash: ${name}: Is a directory`); return { code: 1, piped: '' }; }
+        if (n) {
+          if (!this.can(n, 'w', this.user)) { this.err(`bash: ${name}: Permission denied`); return { code: 1, piped: '' }; }
+          if (r.op === '>') n.content = '';
+          n.mtime = this.fs.tick();
+          t = { kind: 'file', node: n };
+        } else {
+          const par = this.fs.get(parts.slice(0, -1));
+          if (!par || par.kind !== 'dir' || name.endsWith('/')) { this.err(`bash: ${name}: ${par && par.kind !== 'dir' ? 'Not a directory' : name.endsWith('/') && par ? 'Is a directory' : 'No such file or directory'}`); return { code: 1, piped: '' }; }
+          if (!this.can(par, 'w', this.user)) { this.err(`bash: ${name}: Permission denied`); return { code: 1, piped: '' }; }
+          const made: FileNode = { kind: 'file', content: '', mtime: this.fs.tick(), mode: 0o666 & ~UMASK, owner: this.user, group: USERS[this.user]?.group ?? this.user };
+          par.children.set(parts[parts.length - 1], made); par.mtime = this.fs.tick();
+          t = { kind: 'file', node: made };
+        }
+      }
+      if (r.fd === 1) outT = t; else if (r.fd === 2) errT = t; else { outT = t; errT = t; }
+    }
+    const saved = this.out, savedIn = this.stdin, savedTty = this.tty, savedFrom = this.stdinFromFile;
+    this.out = []; this.stdin = input; this.tty = outT.kind === 'term'; this.stdinFromFile = fromFile;
+    let code = 0, thrown: unknown = null;
+    try { code = argv.length ? this.exec(argv) : 0; } catch (e) { thrown = e; }
+    const lines = this.out;
+    this.out = saved; this.stdin = savedIn; this.tty = savedTty; this.stdinFromFile = savedFrom;
+    if (thrown) throw thrown;
+    let piped = '';
+    for (const l of lines) {
+      const t = l.err ? errT : outT;
+      if (t.kind === 'term') this.out.push(l);
+      else if (t.kind === 'pipe') piped += `${l.text}\n`;
+      else if (t.kind === 'file') t.node.content += `${l.text}\n`;
+    }
+    return { code, piped };
+  }
+
   // ---------------------------------------------------------------- expansion
   private vars(): Record<string, string> {
-    return { HOME: this.home, PWD: this.cwd, OLDPWD: this.oldpwd ?? '', USER: this.user, SHELL: '/bin/bash' };
+    return { HOME: this.home, PWD: this.cwd, OLDPWD: this.oldpwd ?? '', USER: this.user, LOGNAME: this.user, SHELL: '/bin/bash', HOSTNAME: 'quest' };
   }
 
   private expandVars(s: string): string {
@@ -129,7 +224,7 @@ export class Shell {
           continue;
         }
         const dir = this.fs.get(r.parts);
-        if (!dir || dir.kind !== 'dir') continue;
+        if (!dir || dir.kind !== 'dir' || !this.can(dir, 'r')) continue;
         const re = globToRegex(comp);
         const dotOk = comp.startsWith('.') || comp.startsWith('\\.');
         for (const name of sortNames([...dir.children.keys()])) {
@@ -145,13 +240,13 @@ export class Shell {
     return results.map((r) => r.shown + (pattern.endsWith('/') ? '/' : ''));
   }
 
-  // ---------------------------------------------------------------- helpers
-  private say(text: string) { this.out.push({ text, err: false }); }
-  private err(text: string) { this.out.push({ text, err: true }); }
-  private abs(p: string): string[] { return resolve(this.cwd, p); }
-  private node(p: string): FsNode | undefined { return this.fs.get(this.abs(p)); }
+  // ---------------------------------------------------------------- helpers (also used by the command modules)
+  say(text: string) { this.out.push({ text, err: false }); }
+  err(text: string) { this.out.push({ text, err: true }); }
+  abs(p: string): string[] { return resolve(this.cwd, p); }
+  node(p: string): FsNode | undefined { return this.fs.get(this.abs(p)); }
   /** A trailing slash on a file is "Not a directory". */
-  private nodeStrict(p: string): { n?: FsNode; notDir?: boolean } {
+  nodeStrict(p: string): { n?: FsNode; notDir?: boolean } {
     const n = this.node(p);
     if (n && n.kind === 'file' && /\/\.?$/.test(p) && p.length > 1) return { notDir: true };
     // a path whose middle part is a file
@@ -161,15 +256,39 @@ export class Shell {
     }
     return { n };
   }
-  private parent(parts: string[]): DirNode | undefined {
+  parent(parts: string[]): DirNode | undefined {
     const d = this.fs.get(parts.slice(0, -1));
     return d && d.kind === 'dir' ? d : undefined;
   }
-  private touch(parts: string[]) { const d = this.parent(parts); if (d) d.mtime = this.fs.tick(); }
+  touchParent(parts: string[]) { const d = this.parent(parts); if (d) d.mtime = this.fs.tick(); }
 
-  private exec(argv: string[]): number {
+  /** May `who` (default: whoever the command runs as) read, write or search/run this node? */
+  can(n: FsNode, bit: 'r' | 'w' | 'x', who = this.euser): boolean {
+    if (who === 'root') return bit !== 'x' || n.kind === 'dir' || (n.mode & 0o111) !== 0;
+    const u = USERS[who];
+    const shift = n.owner === who ? 6 : u?.groups.includes(n.group) ? 3 : 0;
+    const b = bit === 'r' ? 4 : bit === 'w' ? 2 : 1;
+    return ((n.mode >> shift) & b) !== 0;
+  }
+  /** A new node made by whoever the command runs as. */
+  newMeta(dir: boolean): { mode: number; owner: string; group: string; mtime: number } {
+    return { mode: (dir ? 0o777 : 0o666) & ~UMASK, owner: this.euser, group: USERS[this.euser]?.group ?? this.euser, mtime: this.fs.tick() };
+  }
+  /** Lines of standard input, or null when nothing was piped or redirected in. */
+  stdinLines(): string[] | null { return this.stdin === null ? null : splitLines(this.stdin); }
+  /** Read a file operand for a text command; prints the error and returns null on failure. */
+  readFile(cmd: string, op: string, fmt: (op: string, why: string) => string = (o, why) => `${cmd}: ${o}: ${why}`): string | null {
+    if (op === '-') return this.stdin ?? '';
+    const { n, notDir } = this.nodeStrict(op);
+    const why = notDir ? 'Not a directory' : !n ? 'No such file or directory' : n.kind === 'dir' ? 'Is a directory' : !this.can(n, 'r') ? 'Permission denied' : null;
+    if (why) { this.err(fmt(op, why)); return null; }
+    return (n as FileNode).content;
+  }
+
+  exec(argv: string[]): number {
     const [cmd, ...args] = argv;
     try {
+      if (cmd.includes('/')) return this.runProgram(cmd, args);
       switch (cmd) {
         case 'ls': return this.ls(args);
         case 'cd': return this.cd(args);
@@ -181,13 +300,15 @@ export class Shell {
         case 'rm': return this.rm(args);
         case 'rmdir': return this.rmdir(args);
         case 'echo': return this.echo(args);
+        case 'sudo': return this.sudo(args);
         case 'clear': this.cleared = true; return 0;
         case 'true': return 0;
         case 'false': return 1;
-        case 'exit': this.err('command-quest: no leaving Shell Street mid-adventure. (Your last command\'s exit status is what counts: 0 means success.)'); return 1;
+        case 'exit': this.err('command-quest: no leaving mid-adventure. (Your last command\'s exit status is what counts: 0 means success.)'); return 1;
         case 'man': case 'help': this.err(`command-quest: use the man page power-up, or the Practice room, to read about ${args[0] ?? 'a command'}.`); return 1;
         default:
-          if (LATER[cmd]) { this.err(`command-quest: ${cmd} is a real command, and it arrives in ${LATER[cmd]}.`); return 127; }
+          if (MODULES[cmd]) return MODULES[cmd](this, args);
+          if (NOT_HERE.includes(cmd)) { this.err(`command-quest: ${cmd} is a real command, but Command Quest doesn't simulate it.`); return 127; }
           this.err(`bash: ${cmd}: command not found`); return 127;
       }
     } catch (e) {
@@ -200,10 +321,49 @@ export class Shell {
         }
         this.err(e.message);
         this.err(`Try '${cmd} --help' for more information.`);
-        return cmd === 'ls' ? 2 : 1;
+        return cmd === 'ls' || cmd === 'grep' ? 2 : 1;
       }
       throw e;
     }
+  }
+
+  // ---------------------------------------------------------------- sudo and programs
+  private sudo(args: string[]): number {
+    let i = 0, as = 'root';
+    while (i < args.length && args[i].startsWith('-')) {
+      if (args[i] === '-u' && i + 1 < args.length) { as = args[i + 1]; i += 2; continue; }
+      if (args[i] === '--') { i++; break; }
+      if (args[i] === '-i' || args[i] === '-s' || args[i] === 'su') { this.err('command-quest: Command Quest runs one command at a time with sudo; a root shell isn\'t part of the game.'); return 1; }
+      this.err(`sudo: invalid option -- '${args[i].replace(/^-+/, '').charAt(0)}'`); this.err('usage: sudo -h | -K | -k | -V'); return 1;
+    }
+    const rest = args.slice(i);
+    if (!rest.length) { this.err('usage: sudo -h | -K | -k | -V'); this.err('usage: sudo -v [-ABkNnS] [-g group] [-h host] [-p prompt] [-u user]'); return 1; }
+    if (!USERS[as]) { this.err(`sudo: unknown user ${as}`); return 1; }
+    if (BUILTINS.includes(rest[0])) { this.err(`sudo: ${rest[0]}: command not found`); return 1; }
+    if (this.depth > 4) return 1;
+    const prev = this.euser; this.euser = as; this.depth++;
+    try { return this.exec(rest); } finally { this.euser = prev; this.depth--; }
+  }
+
+  /** ./script.sh: runs each line of an executable text file (no shebang handling beyond skipping it). */
+  private runProgram(path: string, args: string[]): number {
+    void args;
+    const { n, notDir } = this.nodeStrict(path);
+    if (notDir) { this.err(`bash: ${path}: Not a directory`); return 126; }
+    if (!n) { this.err(`bash: ${path}: No such file or directory`); return 127; }
+    if (n.kind === 'dir') { this.err(`bash: ${path}: Is a directory`); return 126; }
+    if (!this.can(n, 'x') || !this.can(n, 'r')) { this.err(`bash: ${path}: Permission denied`); return 126; }
+    if (this.depth > 3) return 1;
+    let code = 0;
+    this.depth++;
+    try {
+      for (const raw of splitLines(n.content)) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) continue;
+        for (const { cmd, op } of parse(line).steps) { code = this.runPipeline(cmd); void op; }
+      }
+    } finally { this.depth--; }
+    return code;
   }
 
   // ---------------------------------------------------------------- pwd / cd / echo
@@ -227,6 +387,7 @@ export class Shell {
     const { n, notDir } = this.nodeStrict(target);
     if (notDir || (n && n.kind !== 'dir')) { this.err(`bash: cd: ${operands[0] ?? target}: Not a directory`); return 1; }
     if (!n) { this.err(`bash: cd: ${operands[0] ?? target}: No such file or directory`); return 1; }
+    if (!this.can(n, 'x')) { this.err(`bash: cd: ${operands[0] ?? target}: Permission denied`); return 1; }
     this.oldpwd = this.cwd;
     this.cwd = toPath(this.abs(target));
     if (print) { this.say(this.cwd); this.effects.push({ kind: 'where', path: this.cwd }); }
@@ -270,10 +431,10 @@ export class Shell {
       if (!long) return shown;
       const sz = size(n);
       const szText = flags.has('human') ? human(sz) : String(sz);
-      return `${n.kind === 'dir' ? 'drwxr-xr-x' : '-rw-r--r--'} ${links} ${this.user} ${this.user} ${szText.padStart(5)} ${date(n.mtime)} ${shown}`;
+      return `${modeString(n)} ${links} ${n.owner} ${n.group} ${szText.padStart(5)} ${date(n.mtime)} ${shown}`;
     };
     const emit = (rows: string[]) => {
-      if (long || flags.has('one')) rows.forEach((r) => this.say(r));
+      if (long || flags.has('one') || !this.tty) rows.forEach((r) => this.say(r));
       else if (rows.length) this.say(rows.join('  '));
     };
     if (files.length) {
@@ -289,6 +450,7 @@ export class Shell {
       const d = queue.shift()!;
       if (multi) { if (!first) this.say(''); this.say(`${d.name}:`); }
       first = false;
+      if (!this.can(d.n, 'r')) { this.err(`ls: cannot open directory '${d.name}': Permission denied`); code = 2; continue; }
       const entries: { name: string; n: FsNode }[] = [];
       if (all) { entries.push({ name: '.', n: d.n }); entries.push({ name: '..', n: this.fs.get(d.parts.slice(0, -1)) ?? d.n }); }
       for (const [name, n] of d.n.children) if (!name.startsWith('.') || all || almost) entries.push({ name, n });
@@ -308,15 +470,15 @@ export class Shell {
   // ---------------------------------------------------------------- cat
   private cat(args: string[]): number {
     const { flags, operands } = parseOptions('cat', args, SPECS.cat);
-    if (operands.length === 0) { this.err('command-quest: cat with no file name waits for you to type its input. Give it a file name, like cat notes.txt.'); return 1; }
+    if (operands.length === 0) {
+      if (this.stdin === null) { this.err('command-quest: cat with no file name waits for you to type its input. Give it a file name, like cat notes.txt.'); return 1; }
+      operands.push('-');
+    }
     let code = 0; let num = 1;
     for (const op of operands) {
-      const { n, notDir } = this.nodeStrict(op);
-      if (notDir) { this.err(`cat: ${op}: Not a directory`); code = 1; continue; }
-      if (!n) { this.err(`cat: ${op}: No such file or directory`); code = 1; continue; }
-      if (n.kind === 'dir') { this.err(`cat: ${op}: Is a directory`); code = 1; continue; }
-      let lines = n.content.replace(/\n$/, '').split('\n');
-      if (n.content === '') lines = [];
+      const content = this.readFile('cat', op);
+      if (content === null) { code = 1; continue; }
+      let lines = splitLines(content);
       if (flags.has('squeeze-blank')) lines = lines.filter((l, i) => !(l === '' && i > 0 && lines[i - 1] === ''));
       for (const l of lines) {
         let t = l;
@@ -325,7 +487,7 @@ export class Shell {
         else if (flags.has('number')) t = `${String(num++).padStart(6)}\t${t}`;
         this.say(t);
       }
-      this.effects.push({ kind: 'show', path: toPath(this.abs(op)) });
+      if (op !== '-') this.effects.push({ kind: 'show', path: toPath(this.abs(op)) });
     }
     return code;
   }
@@ -342,7 +504,8 @@ export class Shell {
         for (let i = 0; i < parts.length; i++) {
           const nx = d.children.get(parts[i]);
           if (!nx) {
-            const made: DirNode = { kind: 'dir', children: new Map(), mtime: this.fs.tick() };
+            if (!this.can(d, 'w')) { this.err(`mkdir: cannot create directory '${shownPrefix(op, parts.length - 1 - i)}': Permission denied`); code = 1; break; }
+            const made: DirNode = { kind: 'dir', children: new Map(), ...this.newMeta(true) };
             d.children.set(parts[i], made); d.mtime = this.fs.tick();
             if (flags.has('verbose')) this.say(`mkdir: created directory '${shownPrefix(op, parts.length - 1 - i)}'`);
             d = made;
@@ -355,7 +518,8 @@ export class Shell {
       const par = this.fs.get(parts.slice(0, -1));
       if (!par) { this.err(`mkdir: cannot create directory '${op}': No such file or directory`); code = 1; continue; }
       if (par.kind !== 'dir') { this.err(`mkdir: cannot create directory '${op}': Not a directory`); code = 1; continue; }
-      par.children.set(parts[parts.length - 1], { kind: 'dir', children: new Map(), mtime: this.fs.tick() }); par.mtime = this.fs.tick();
+      if (!this.can(par, 'w')) { this.err(`mkdir: cannot create directory '${op}': Permission denied`); code = 1; continue; }
+      par.children.set(parts[parts.length - 1], { kind: 'dir', children: new Map(), ...this.newMeta(true) }); par.mtime = this.fs.tick();
       if (flags.has('verbose')) this.say(`mkdir: created directory '${op}'`);
     }
     return code;
@@ -374,8 +538,9 @@ export class Shell {
         if (n.children.size) { this.err(`rmdir: failed to remove '${p}': Directory not empty`); code = 1; break; }
         const parts = this.abs(p);
         if (parts.length === 0) { this.err(`rmdir: failed to remove '${p}': Device or resource busy`); code = 1; break; }
+        if (!this.can(this.parent(parts)!, 'w')) { this.err(`rmdir: failed to remove '${p}': Permission denied`); code = 1; break; }
         if (flags.has('verbose')) this.say(`rmdir: removing directory, '${p}'`);
-        this.parent(parts)!.children.delete(parts[parts.length - 1]); this.touch(parts);
+        this.parent(parts)!.children.delete(parts[parts.length - 1]); this.touchParent(parts);
       }
     }
     return code;
@@ -400,6 +565,7 @@ export class Shell {
       }
       const { n, notDir } = this.nodeStrict(op);
       if (!n) { if (!force || notDir) { this.err(`rm: cannot remove '${op}': ${notDir ? 'Not a directory' : 'No such file or directory'}`); code = 1; } continue; }
+      if (!this.can(this.parent(parts)!, 'w')) { this.err(`rm: cannot remove '${op}': Permission denied`); code = 1; continue; }
       if (n.kind === 'dir') {
         if (!flags.has('recursive')) {
           if (flags.has('dir')) {
@@ -408,7 +574,7 @@ export class Shell {
         }
         if (flags.has('verbose')) this.verboseRemove(op, n);
       } else if (flags.has('verbose')) this.say(`removed '${op}'`);
-      this.parent(parts)!.children.delete(parts[parts.length - 1]); this.touch(parts);
+      this.parent(parts)!.children.delete(parts[parts.length - 1]); this.touchParent(parts);
     }
     return code;
   }
@@ -451,6 +617,7 @@ export class Shell {
       const { n: sn, notDir } = this.nodeStrict(src);
       if (!sn) { this.err(`${cmd}: cannot stat '${src}': ${notDir ? 'Not a directory' : 'No such file or directory'}`); code = 1; continue; }
       if (cmd === 'cp' && sn.kind === 'dir' && !recursive) { this.err(`cp: -r not specified; omitting directory '${src}'`); code = 1; continue; }
+      if (cmd === 'cp' && sn.kind === 'file' && !this.can(sn, 'r')) { this.err(`cp: cannot open '${src}' for reading: Permission denied`); code = 1; continue; }
       const srcParts = this.abs(src);
       if (cmd === 'mv' && srcParts.length === 0) { this.err(`mv: cannot move '/' to '${dest}': Device or resource busy`); code = 1; continue; }
       const tParts = intoDir ? [...this.abs(dest), srcParts[srcParts.length - 1] ?? ''] : this.abs(dest);
@@ -465,7 +632,7 @@ export class Shell {
         this.err(cmd === 'cp' ? `cp: cannot copy a directory, '${src}', into itself, '${tShown}'` : `mv: cannot move '${src}' to a subdirectory of itself, '${tShown}'`);
         // GNU cp still copies what was there before it reaches the new copy inside itself
         const tPar = this.parent(tParts);
-        if (cmd === 'cp' && tPar && !tNode) tPar.children.set(tParts[tParts.length - 1], stamp(cloneFresh(sn), this.fs));
+        if (cmd === 'cp' && tPar && !tNode) tPar.children.set(tParts[tParts.length - 1], this.copyNode(sn));
         code = 1; continue;
       }
       const par = this.parent(tParts);
@@ -473,6 +640,9 @@ export class Shell {
         this.err(cmd === 'cp' ? `cp: cannot create ${sn.kind === 'dir' ? 'directory' : 'regular file'} '${tShown}': No such file or directory` : `mv: cannot move '${src}' to '${tShown}': No such file or directory`);
         code = 1; continue;
       }
+      const srcPar = this.parent(srcParts);
+      if (cmd === 'mv' && ((srcPar && !this.can(srcPar, 'w')) || !this.can(par, 'w'))) { this.err(`mv: cannot move '${src}' to '${tShown}': Permission denied`); code = 1; continue; }
+      if (cmd === 'cp' && (tNode ? tNode.kind === 'file' && !this.can(tNode, 'w') : !this.can(par, 'w'))) { this.err(`cp: cannot create ${sn.kind === 'dir' ? 'directory' : 'regular file'} '${tShown}': Permission denied`); code = 1; continue; }
       if (tNode) {
         if (flags.has('no-clobber')) continue; // GNU: silently skip existing targets
         if (tNode.kind === 'dir' && sn.kind !== 'dir') { this.err(`${cmd}: cannot overwrite directory '${tShown}' with non-directory`); code = 1; continue; }
@@ -490,10 +660,10 @@ export class Shell {
       }
       const name = tParts[tParts.length - 1];
       if (cmd === 'cp') {
-        par.children.set(name, stamp(cloneFresh(sn), this.fs));
+        par.children.set(name, this.copyNode(sn));
         if (flags.has('verbose')) this.verboseCopy(src, tShown, sn);
       } else {
-        this.parent(srcParts)!.children.delete(srcParts[srcParts.length - 1]); this.touch(srcParts);
+        this.parent(srcParts)!.children.delete(srcParts[srcParts.length - 1]); this.touchParent(srcParts);
         par.children.set(name, sn);
         // moving the directory you are in carries your working directory along
         const cwdParts = resolve(this.cwd, '.');
@@ -505,11 +675,18 @@ export class Shell {
     return code;
   }
 
+  /** A fresh copy made by whoever runs cp: new owner, the source's mode less the umask. */
+  private copyNode(n: FsNode): FsNode {
+    const meta = { mode: n.mode & ~UMASK & 0o777, owner: this.euser, group: USERS[this.euser]?.group ?? this.euser, mtime: this.fs.tick() };
+    if (n.kind === 'file') return { kind: 'file', content: n.content, ...meta };
+    return { kind: 'dir', ...meta, children: new Map([...n.children].map(([k, v]) => [k, this.copyNode(v)])) };
+  }
+
   private merge(into: DirNode, from: DirNode) {
     for (const [name, n] of from.children) {
       const ex = into.children.get(name);
       if (ex && ex.kind === 'dir' && n.kind === 'dir') this.merge(ex, n);
-      else if (!ex || ex.kind === n.kind) into.children.set(name, stamp(cloneFresh(n), this.fs));
+      else if (!ex || ex.kind === n.kind) into.children.set(name, this.copyNode(n));
     }
   }
 
@@ -520,16 +697,8 @@ export class Shell {
 }
 
 // ------------------------------------------------------------------ helpers
-function cloneFresh(n: FsNode): FsNode {
-  if (n.kind === 'file') return { ...n };
-  return { kind: 'dir', mtime: n.mtime, children: new Map([...n.children].map(([k, v]) => [k, cloneFresh(v)])) };
-}
-function stamp(n: FsNode, fs: Fs): FsNode {
-  n.mtime = fs.tick();
-  if (n.kind === 'dir') for (const c of n.children.values()) stamp(c, fs);
-  return n;
-}
-const size = (n: FsNode) => (n.kind === 'dir' ? 4096 : new TextEncoder().encode(n.content).length);
+/** Lines of a text, without the final newline's empty line. */
+export function splitLines(s: string): string[] { return s === '' ? [] : s.replace(/\n$/, '').split('\n'); }
 const dirLinks = (n: FsNode) => (n.kind === 'dir' ? 2 + [...n.children.values()].filter((c) => c.kind === 'dir').length : 1);
 function human(b: number): string {
   if (b < 1024) return String(b);
@@ -538,7 +707,7 @@ function human(b: number): string {
   return v < 10 ? `${Math.ceil(v * 10) / 10}${u[i]}` : `${Math.ceil(v)}${u[i]}`;
 }
 const MONTH = 'Dec';
-function date(mtime: number): string {
+export function date(mtime: number): string {
   const mins = 16 * 60 + 20 + (mtime % 600);
   return `${MONTH} 15 ${String(Math.floor(mins / 60) % 24).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
 }

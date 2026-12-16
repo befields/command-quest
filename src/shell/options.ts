@@ -85,6 +85,36 @@ export const SPECS: Record<string, OptSpec> = {
   },
   rmdir: { short: { p: 'parents', v: 'verbose' }, long: { parents: 'parents', verbose: 'verbose' } },
   echo: { short: {}, long: {} },
+  grep: {
+    short: { i: 'icase', y: 'icase', v: 'invert', c: 'count', n: 'number', l: 'files-with', L: 'files-without', r: 'recursive', R: 'recursive', w: 'word', x: 'line', E: 'extended', F: 'fixed', G: 'basic', o: 'only', h: 'no-filename', H: 'with-filename', q: 'quiet', s: 'no-messages', e: 'regexp' },
+    long: { 'ignore-case': 'icase', 'invert-match': 'invert', count: 'count', 'line-number': 'number', 'files-with-matches': 'files-with', 'files-without-match': 'files-without', recursive: 'recursive', 'dereference-recursive': 'recursive', 'word-regexp': 'word', 'line-regexp': 'line', 'extended-regexp': 'extended', 'fixed-strings': 'fixed', 'basic-regexp': 'basic', 'only-matching': 'only', 'no-filename': 'no-filename', 'with-filename': 'with-filename', quiet: 'quiet', silent: 'quiet', 'no-messages': 'no-messages', regexp: 'regexp' },
+    withArg: ['regexp'],
+  },
+  head: { short: { n: 'lines', c: 'bytes', q: 'quiet', v: 'verbose' }, long: { lines: 'lines', bytes: 'bytes', quiet: 'quiet', silent: 'quiet', verbose: 'verbose' }, withArg: ['lines', 'bytes'] },
+  tail: { short: { n: 'lines', c: 'bytes', q: 'quiet', v: 'verbose', f: 'follow', F: 'follow' }, long: { lines: 'lines', bytes: 'bytes', quiet: 'quiet', silent: 'quiet', verbose: 'verbose', follow: 'follow' }, withArg: ['lines', 'bytes'] },
+  sort: {
+    short: { r: 'reverse', n: 'numeric', u: 'unique', f: 'icase', k: 'key', t: 'sep', b: 'blanks', o: 'output', s: 'stable' },
+    long: { reverse: 'reverse', 'numeric-sort': 'numeric', unique: 'unique', 'ignore-case': 'icase', key: 'key', 'field-separator': 'sep', 'ignore-leading-blanks': 'blanks', output: 'output', stable: 'stable' },
+    withArg: ['key', 'sep', 'output'],
+  },
+  uniq: { short: { c: 'count', d: 'repeated', u: 'unique', i: 'icase' }, long: { count: 'count', repeated: 'repeated', unique: 'unique', 'ignore-case': 'icase' } },
+  wc: { short: { l: 'lines', w: 'words', c: 'bytes', m: 'chars', L: 'max' }, long: { lines: 'lines', words: 'words', bytes: 'bytes', chars: 'chars', 'max-line-length': 'max' } },
+  cut: {
+    short: { d: 'delim', f: 'fields', c: 'chars', b: 'bytes', s: 'only-delimited' },
+    long: { delimiter: 'delim', fields: 'fields', characters: 'chars', bytes: 'bytes', 'only-delimited': 'only-delimited' },
+    withArg: ['delim', 'fields', 'chars', 'bytes'],
+  },
+  tee: { short: { a: 'append' }, long: { append: 'append' } },
+  touch: { short: { c: 'no-create', a: 'atime', m: 'mtime' }, long: { 'no-create': 'no-create' } },
+  chmod: { short: { R: 'recursive', v: 'verbose', c: 'changes', f: 'silent' }, long: { recursive: 'recursive', verbose: 'verbose', changes: 'changes', silent: 'silent', quiet: 'silent' } },
+  chown: { short: { R: 'recursive', v: 'verbose', c: 'changes', f: 'silent' }, long: { recursive: 'recursive', verbose: 'verbose', changes: 'changes', silent: 'silent', quiet: 'silent' } },
+  chgrp: { short: { R: 'recursive', v: 'verbose', c: 'changes', f: 'silent' }, long: { recursive: 'recursive', verbose: 'verbose', changes: 'changes', silent: 'silent', quiet: 'silent' } },
+  id: { short: { u: 'user', g: 'group', G: 'groups', n: 'name' }, long: { user: 'user', group: 'group', groups: 'groups', name: 'name' } },
+  whoami: { short: {}, long: {} },
+  sudo: { short: { u: 'user' }, long: { user: 'user' }, withArg: ['user'] },
+  dnf: { short: { y: 'yes', q: 'quiet' }, long: { assumeyes: 'yes', quiet: 'quiet', installed: 'installed' } },
+  rpm: { short: { q: 'query', a: 'all', i: 'info', l: 'list' }, long: { query: 'query', all: 'all', info: 'info', list: 'list' } },
+  systemctl: { short: { q: 'quiet', a: 'all', l: 'full' }, long: { now: 'now', quiet: 'quiet', all: 'all', 'no-pager': 'no-pager', full: 'full', type: 'type', state: 'state', failed: 'failed' }, withArg: ['type', 'state'] },
 };
 
 /** Is `tok` an option this command accepts? (For typing feedback.) */
