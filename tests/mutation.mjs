@@ -1,0 +1,64 @@
+// Mutation check: break the simulated shell or the judge on purpose, one way at a time, in a scratch
+// copy, and make sure the unit tests catch every break (the run must FAIL). The unmutated copy must
+// pass first. Exits 1 if any mutant survives.
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const base = path.join(homedir(), '.cache', 'exit-zero-build');
+mkdirSync(base, { recursive: true });
+
+const MUTANTS = [
+  ['ls always shows hidden files', 'src/shell/shell.ts', "if (!name.startsWith('.') || all || almost)", 'if (true)'],
+  ['ls -a ignored', 'src/shell/shell.ts', "const all = flags.has('all');", 'const all = false;'],
+  ['judge ignores long format', 'src/shell/judge.ts', 'if (goal.long && !g.long)', 'if (false)'],
+  ['judge ignores the files', 'src/shell/judge.ts', "if (a.join('\\n') !== b.join('\\n'))", 'if (false)'],
+  ['judge ignores the exit status', 'src/shell/judge.ts', 'if (result.code !== 0)', 'if (false)'],
+  ['judge ignores the working directory', 'src/shell/judge.ts', 'if (expected.cwd !== before.cwd && after.cwd !== expected.cwd)', 'if (false)'],
+  ['cp copies folders without -r', 'src/shell/shell.ts', "cmd === 'cp' && sn.kind === 'dir' && !recursive", 'false'],
+  ['.. does nothing', 'src/shell/fs.ts', "if (s === '..') parts.pop();", "if (s === '..') { /* mutant */ }"],
+  ['* matches dot names', 'src/shell/shell.ts', "if (name.startsWith('.') && !dotOk) continue;", ''],
+  ['&& runs after a failure', 'src/shell/shell.ts', "(prevOp === '&&' && code !== 0)", "(prevOp === '&&' && code === 0)"],
+  ['rm removes folders without -r', 'src/shell/shell.ts', "if (n.kind === 'dir') {\n        if (!flags.has('recursive')) {", "if (n.kind === 'dir') {\n        if (false) {"],
+  ['mkdir -p ignored', 'src/shell/shell.ts', "      if (flags.has('parents')) {\n        let d", "      if (false) {\n        let d"],
+  ['mv leaves the original', 'src/shell/shell.ts', "this.parent(srcParts)!.children.delete(srcParts[srcParts.length - 1]); this.touch(srcParts);", ''],
+  ['~ not expanded', 'src/shell/shell.ts', 'first.text = this.home + first.text.slice(1);', 'first.text = first.text;'],
+  ['cd - forgets OLDPWD', 'src/shell/shell.ts', 'this.oldpwd = this.cwd;\n', '\n'],
+];
+
+const TESTS = ['tests/shell.test.ts', 'tests/judge.test.ts', 'tests/content.test.ts', 'tests/real-shell.test.ts'];
+function runTests(dir) {
+  const r = spawnSync(process.execPath, ['--test', ...TESTS], { cwd: dir, encoding: 'utf8' });
+  const pass = /# pass (\d+)/.exec(r.stdout)?.[1], fail = /# fail (\d+)/.exec(r.stdout)?.[1];
+  return { ok: r.status === 0, pass, fail };
+}
+function scratch() {
+  const dir = mkdtempSync(path.join(base, 'mutation-'));
+  cpSync(path.join(root, 'src'), path.join(dir, 'src'), { recursive: true });
+  cpSync(path.join(root, 'tests'), path.join(dir, 'tests'), { recursive: true });
+  writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
+  return dir;
+}
+
+const only = process.argv[2];
+let survived = 0;
+const clean = scratch();
+const c = runTests(clean); rmSync(clean, { recursive: true, force: true });
+console.log(`${c.ok ? 'ok  ' : 'FAIL'} unmutated code passes (${c.pass} passed, ${c.fail} failed)`);
+if (!c.ok) process.exit(1);
+for (const [name, file, from, to] of MUTANTS) {
+  if (only && !name.includes(only)) continue;
+  const dir = scratch();
+  const f = path.join(dir, file); const src = readFileSync(f, 'utf8');
+  if (!src.includes(from)) { console.log(`FAIL mutant "${name}": pattern not found in ${file} (update tests/mutation.mjs)`); survived++; rmSync(dir, { recursive: true, force: true }); continue; }
+  writeFileSync(f, src.replace(from, to));
+  const r = runTests(dir);
+  rmSync(dir, { recursive: true, force: true });
+  if (r.ok) survived++;
+  console.log(`${r.ok ? 'FAIL survived' : 'ok   killed '} ${name} (${r.fail ?? '?'} test(s) failed)`);
+}
+console.log(survived ? `${survived} mutant(s) survived` : 'every mutant was caught');
+process.exitCode = survived ? 1 : 0;

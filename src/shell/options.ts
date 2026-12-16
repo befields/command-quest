@@ -1,0 +1,94 @@
+// GNU-style option parsing: grouped short options (-la), long options with unique-prefix
+// abbreviation (--rec for --recursive), --name=value, and `--` to end options.
+
+export interface OptSpec {
+  /** short letter → flag key */
+  short: Record<string, string>;
+  /** long name → flag key */
+  long: Record<string, string>;
+  /** flag keys that take a value (e.g. cp -t DIR) */
+  withArg?: string[];
+}
+
+export interface Parsed { flags: Set<string>; values: Record<string, string>; operands: string[] }
+export class OptError extends Error {}
+
+export function parseOptions(cmd: string, args: string[], spec: OptSpec): Parsed {
+  const flags = new Set<string>(), values: Record<string, string> = {}, operands: string[] = [];
+  const takes = (k: string) => spec.withArg?.includes(k) ?? false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') { operands.push(...args.slice(i + 1)); break; }
+    if (a.startsWith('--')) {
+      const eq = a.indexOf('=');
+      const name = a.slice(2, eq < 0 ? undefined : eq);
+      const exact = spec.long[name];
+      const matches = exact ? [name] : Object.keys(spec.long).filter((l) => l.startsWith(name));
+      const keys = new Set(matches.map((m) => spec.long[m]));
+      if (keys.size === 0) throw new OptError(`${cmd}: unrecognized option '${a}'`);
+      if (keys.size > 1) throw new OptError(`${cmd}: option '${a}' is ambiguous`);
+      const key = [...keys][0];
+      if (takes(key)) {
+        if (eq >= 0) values[key] = a.slice(eq + 1);
+        else if (i + 1 < args.length) values[key] = args[++i];
+        else throw new OptError(`${cmd}: option '--${matches[0]}' requires an argument`);
+      } else if (eq >= 0) throw new OptError(`${cmd}: option '--${matches[0]}' doesn't allow an argument`);
+      flags.add(key);
+      continue;
+    }
+    if (a.startsWith('-') && a.length > 1) {
+      for (let j = 1; j < a.length; j++) {
+        const key = spec.short[a[j]];
+        if (!key) throw new OptError(`${cmd}: invalid option -- '${a[j]}'`);
+        flags.add(key);
+        if (takes(key)) {
+          const rest = a.slice(j + 1);
+          if (rest) values[key] = rest;
+          else if (i + 1 < args.length) values[key] = args[++i];
+          else throw new OptError(`${cmd}: option requires an argument -- '${a[j]}'`);
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(a);
+  }
+  return { flags, values, operands };
+}
+
+/** Option tables, shared by the commands and by the typing feedback (token hits). */
+export const SPECS: Record<string, OptSpec> = {
+  ls: {
+    short: { a: 'all', A: 'almost-all', l: 'long', h: 'human', '1': 'one', F: 'classify', d: 'directory', r: 'reverse', t: 'time', S: 'size', R: 'recursive' },
+    long: { all: 'all', 'almost-all': 'almost-all', 'human-readable': 'human', classify: 'classify', directory: 'directory', reverse: 'reverse', recursive: 'recursive' },
+  },
+  cd: { short: { L: 'logical', P: 'physical' }, long: {} },
+  pwd: { short: { L: 'logical', P: 'physical' }, long: {} },
+  cat: {
+    short: { n: 'number', b: 'number-nonblank', E: 'show-ends', s: 'squeeze-blank' },
+    long: { number: 'number', 'number-nonblank': 'number-nonblank', 'show-ends': 'show-ends', 'squeeze-blank': 'squeeze-blank' },
+  },
+  cp: {
+    short: { r: 'recursive', R: 'recursive', a: 'archive', i: 'interactive', n: 'no-clobber', f: 'force', v: 'verbose', p: 'preserve', t: 'target' },
+    long: { recursive: 'recursive', archive: 'archive', interactive: 'interactive', 'no-clobber': 'no-clobber', force: 'force', verbose: 'verbose', 'target-directory': 'target' },
+    withArg: ['target'],
+  },
+  mv: {
+    short: { i: 'interactive', n: 'no-clobber', f: 'force', v: 'verbose', t: 'target' },
+    long: { interactive: 'interactive', 'no-clobber': 'no-clobber', force: 'force', verbose: 'verbose', 'target-directory': 'target' },
+    withArg: ['target'],
+  },
+  mkdir: { short: { p: 'parents', v: 'verbose' }, long: { parents: 'parents', verbose: 'verbose' } },
+  rm: {
+    short: { r: 'recursive', R: 'recursive', f: 'force', i: 'interactive', I: 'interactive-once', v: 'verbose', d: 'dir' },
+    long: { recursive: 'recursive', force: 'force', verbose: 'verbose', dir: 'dir' },
+  },
+  rmdir: { short: { p: 'parents', v: 'verbose' }, long: { parents: 'parents', verbose: 'verbose' } },
+  echo: { short: {}, long: {} },
+};
+
+/** Is `tok` an option this command accepts? (For typing feedback.) */
+export function isValidOption(cmd: string, tok: string): boolean {
+  const spec = SPECS[cmd]; if (!spec) return false;
+  try { parseOptions(cmd, spec.withArg?.length ? [tok, 'x'] : [tok], spec); return true; } catch { return false; }
+}
