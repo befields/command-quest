@@ -11,6 +11,7 @@ const GROUPS = {
   'play-expert': T('play-test.cjs', 'expert'),
   'sizes-light': T('sizes-test.cjs', 'light'),
   'sizes-dark': T('sizes-test.cjs', 'dark'),
+  editions: T('editions-test.cjs'),
 };
 const want = process.argv.slice(2); const names = want.length ? want : Object.keys(GROUPS);
 for (const n of names) if (!GROUPS[n]) { console.error(`unknown group ${n}; groups: ${Object.keys(GROUPS).join(', ')}`); process.exit(2); }

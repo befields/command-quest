@@ -1,6 +1,7 @@
 // Command Quest: entry point. Screens: title → game (levels) | practice; settings, help and pause as modals.
 // Hash options for checks: #fast=1 (quick walks and cards), #theme=light|dark, #q=low.
 import './ui/style.css';
+import { applyEdition } from './brand.ts';
 import { Stage } from './render/stage.ts';
 import { World } from './render/world.ts';
 import { Audio } from './audio/audio.ts';
@@ -15,6 +16,7 @@ const settings: Settings = loadSettings();
 if (hash.get('q') === 'low') settings.lowGraphics = true;
 if (hash.get('theme') === 'light' || hash.get('theme') === 'dark') settings.theme = hash.get('theme') as 'light' | 'dark';
 let progress = loadProgress();
+applyEdition();
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -155,6 +157,7 @@ window.__ez = {
   get quality() { return stage.quality; },
   get settled() { return world.settled && !!document.querySelector('.combat.up') && getComputedStyle(document.querySelector('.combat')!).transform === 'matrix(1, 0, 0, 1, 0, 0)'; },
   get theme() { return document.documentElement.dataset.theme; },
+  get edition() { return document.documentElement.dataset.edition; },
   get cwd() { return game.shell?.cwd; },
   get toast() { return game.toastText; },
   get layer() { return game.layerText; },

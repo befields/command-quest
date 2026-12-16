@@ -15,11 +15,15 @@ Node.js 22 or later, and Google Chrome or Playwright's Chromium.
 
 ```bash
 npm ci
-npm run build   # unit tests, typecheck, Vite, then tools/postbuild.mjs → command-quest.html
+npm run build   # unit tests, typecheck, then both editions → command-quest.html, command-quest-open.html
 npm test        # every test group: unit, mutation, offline, both play-throughs, every screen size
 ```
 
 A change to the shell or the judge needs a test in `tests/`. A new command form also needs a line in `tests/real-shell.test.ts`, which runs it in real bash. See the README for every test group.
+
+## Two editions
+
+The Red Hat edition (`command-quest.html`) shows the official logo and uses the Red Hat fonts; the general edition (`command-quest-open.html`) has neither. Keep everything Red Hat-specific in `src/brand.ts`, behind `__EDITION__`, and keep both editions working: `tests/editions-test.cjs` checks them.
 
 ## House rules
 
@@ -28,6 +32,7 @@ A change to the shell or the judge needs a test in `tests/`. A new command form 
 - Original art, music, levels and ideas only. No characters, art or levels from other games, and nothing generated from someone else's work.
 - Keyboard, touch, light and dark modes, Low graphics and reduced motion must keep working.
 - Text reaches the page only through `textContent`.
+- Official logos and fonts are used unaltered.
 
 ## Licence
 

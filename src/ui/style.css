@@ -191,6 +191,20 @@ code, .mono { font-family: var(--mono); }
 .ptop { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 14px; }
 .ptop h2 { margin: 0; font-size: 1.15em; }
 
+/* ---- Red Hat edition: fonts (stacks set by src/brand.ts) and the official logo; the open edition has neither ---- */
+:root[data-branded] h1, :root[data-branded] h2, :root[data-branded] .btn { font-family: var(--display, var(--font)); }
+:root[data-branded] .logo { font-family: var(--display, var(--mono)); font-weight: 900; letter-spacing: -0.01em; }
+:root[data-branded] .logo .w1 { font-weight: 700; }
+/* the official logo, unchanged: standard on light, reverse on dark; padding = clear space; never under 24 px tall */
+.rhlogo { --logo-h: 28px; padding: calc(var(--logo-h) * 0.5) var(--logo-h); line-height: 0; width: max-content; margin: 0 auto; }
+.rhlogo img { display: block; height: var(--logo-h); min-height: 24px; width: auto; }
+.rhlogo .reverse { display: none; }
+:root[data-theme="dark"] .rhlogo .standard { display: none; }
+:root[data-theme="dark"] .rhlogo .reverse { display: block; }
+.rhlogo-title { --logo-h: clamp(24px, 2.2em, 40px); margin-top: calc(var(--logo-h) * -0.25); }
+.rhlogo-card { --logo-h: 24px; margin: 0 0 0.4em; padding-left: 0; }
+.trademark { font-size: max(12px, 0.66em); margin: 0.6em 0 0; }
+
 @media (max-width: 760px) {
   .practice { grid-template-columns: 1fr; grid-template-rows: minmax(0, 32%) minmax(0, 1fr); }
   .hud .where { max-width: 46vw; padding: 0.35em 0.7em; }
@@ -200,6 +214,8 @@ code, .mono { font-family: var(--mono); }
   .prompt { padding: 0 12px 6px; }
 }
 @media (max-height: 520px) {
+  .rhlogo-title { --logo-h: 24px; padding: 2px 24px 4px; margin-top: -4px; }
+  :root[data-branded] .logo { font-size: clamp(2.2em, 5vw + 0.6em, 3.6em); margin-top: 0; }
   .out { max-height: 2.9em; }
   .hud .where small { display: none; }
   .toast { top: calc(64px + var(--safe-t)); }

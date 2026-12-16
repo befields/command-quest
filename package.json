@@ -9,9 +9,10 @@
     "typecheck": "tsc --noEmit",
     "test:shell": "node --test tests/shell.test.ts tests/judge.test.ts tests/content.test.ts tests/real-shell.test.ts",
     "test:mutation": "node tests/mutation.mjs",
-    "build": "npm run test:shell && tsc --noEmit && vite build && node tools/postbuild.mjs",
-    "build:fast": "tsc --noEmit && vite build && node tools/postbuild.mjs",
-    "test": "node tests/run-all.cjs"
+    "build": "npm run test:shell && tsc --noEmit && npm run build:editions",
+    "build:fast": "tsc --noEmit && npm run build:editions",
+    "test": "node tests/run-all.cjs",
+    "build:editions": "vite build && node tools/postbuild.mjs dist/index.html command-quest.html && EDITION=open vite build && node tools/postbuild.mjs dist/index.html command-quest-open.html"
   },
   "dependencies": {
     "three": "0.187.0"

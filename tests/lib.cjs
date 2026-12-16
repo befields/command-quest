@@ -7,6 +7,8 @@ const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..');
 const GAME = path.join(ROOT, 'command-quest.html');
 const GAME_URL = `file://${GAME}`;
+/** The general edition: same game, no Red Hat logo or fonts. */
+const GAME_OPEN = path.join(ROOT, 'command-quest-open.html');
 const SHOTS = path.join(ROOT, 'shots');
 
 async function launch() {
@@ -15,7 +17,7 @@ async function launch() {
 }
 
 /** A page with the game loaded; `mode` is stored before the first script runs. */
-async function open(browser, { width = 1280, height = 720, mode = 'easy', theme = 'light', fast = true, low = false, extra = '' } = {}) {
+async function open(browser, { width = 1280, height = 720, mode = 'easy', theme = 'light', fast = true, low = false, extra = '', file = GAME } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, offline: true, colorScheme: theme });
   const page = await ctx.newPage();
   const errors = [];
@@ -24,7 +26,7 @@ async function open(browser, { width = 1280, height = 720, mode = 'easy', theme 
   // seed the mode once per tab, so a reload keeps whatever the game stored
   await page.addInitScript((m) => { try { if (!sessionStorage.getItem('ez-seeded')) { localStorage.setItem('command-quest.mode', m); sessionStorage.setItem('ez-seeded', '1'); } } catch {} }, mode);
   const hash = [fast ? 'fast=1' : '', `theme=${theme}`, low ? 'q=low' : '', extra].filter(Boolean).join('&');
-  await page.goto(`${GAME_URL}#${hash}`);
+  await page.goto(`file://${file}#${hash}`);
   await waitFrames(page, 3);
   return { page, ctx, errors };
 }
@@ -51,4 +53,4 @@ let failures = 0;
 function check(ok, msg) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${msg}`); if (!ok) failures++; }
 function done() { if (failures) { console.log(`${failures} check(s) failed`); process.exitCode = 1; } else console.log('all checks passed'); }
 
-module.exports = { ROOT, GAME, GAME_URL, SHOTS, launch, open, waitFrames, phase, shot, check, done };
+module.exports = { ROOT, GAME, GAME_OPEN, GAME_URL, SHOTS, launch, open, waitFrames, phase, shot, check, done };

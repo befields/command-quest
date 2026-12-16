@@ -7,6 +7,7 @@ import { roughTokens } from '../shell/parse.ts';
 import { isValidOption } from '../shell/options.ts';
 import { WORLD1, roundSeconds, type Challenge, type Level, type PowerKind } from './world1.ts';
 import { WORLDS } from './worlds.ts';
+import { officialLogo } from '../brand.ts';
 import type { World } from '../render/world.ts';
 import type { Audio } from '../audio/audio.ts';
 import { Terminal } from '../ui/terminal.ts';
@@ -328,6 +329,7 @@ export class Game {
     this.phase = 'world';
     this.world.setMode('walk');
     const card = h('div', { class: 'card panel', role: 'dialog', 'aria-labelledby': 'ez-world-h' },
+      officialLogo('rhlogo-card'),
       h('div', { class: 'kicker mono', style: 'color:var(--accent);font-weight:750' }, '$ echo $?'),
       h('h2', { id: 'ez-world-h' }, '0. Shell Street is tidy.'),
       h('p', {}, 'The Runaway Log Blob is archived. You used ls, cd, pwd, cat, cp, mv, mkdir and rm, and chained two commands with &&.'),

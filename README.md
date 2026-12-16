@@ -41,13 +41,24 @@ Command Quest is the game; each world is a place in it, one place per skill.
 
 The list lives in `src/game/worlds.ts`.
 
+## Two editions
+
+One source, two files, both from `npm run build`:
+
+| File | Edition | Branding |
+| --- | --- | --- |
+| `command-quest.html` | Red Hat | the official Red Hat logo (title and world-clear cards), Red Hat Display, Text and Mono, a trademark line |
+| `command-quest-open.html` | general | none: system fonts and the game's own wordmark |
+
+Everything Red Hat-specific lives in `src/brand.ts` behind a build-time flag (`EDITION=open vite build` for the general one), so the general file carries no logo or font bytes at all. `tests/editions-test.cjs` checks both files and what each shows, light and dark, on a phone and a desktop.
+
 ## Build and test
 
 Node.js 22 or later, and Google Chrome or Playwright's Chromium for the browser checks.
 
 ```bash
 npm ci
-npm run build        # unit tests, typecheck, Vite, then tools/postbuild.mjs → command-quest.html
+npm run build        # unit tests, typecheck, then both editions → command-quest.html, command-quest-open.html
 npm test             # every group, two at a time
 node tests/run-all.cjs unit mutation offline   # some groups
 ```
@@ -58,6 +69,7 @@ node tests/run-all.cjs unit mutation offline   # some groups
 | `mutation` | breaks the shell or the judge 15 ways in a scratch copy; the unit tests must catch every one (`tests/mutation.mjs`) |
 | `offline` | strict CSP, no network APIs or web URLs in the file, the build guard fails on each network API, zero network requests in a session (`tests/offline-test.cjs`) |
 | `play-easy`, `play-expert` | a Playwright walk-through of every level and the boss, then deaths, timeouts, power-ups, pause, Practice and settings (`tests/play-test.cjs`) |
+| `editions` | the Red Hat and general editions: logo, fonts and trademark line only in the Red Hat one, light and dark, phone and desktop (`tests/editions-test.cjs`) |
 | `sizes-light`, `sizes-dark` | 390×844 to 2560×1440, full graphics: layout, text size, touch targets, screenshots in `shots/` (`tests/sizes-test.cjs`) |
 
 Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=light|dark`, `#q=low`.
@@ -68,7 +80,7 @@ Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=
 tools/install-linux.sh
 ```
 
-Copies `command-quest.html` to `~/Games/CommandQuest` and adds Command Quest to the app launcher.
+Copies `command-quest.html` (the Red Hat edition) to `~/Games/CommandQuest` and adds Command Quest to the app launcher.
 
 ## How it is made
 
@@ -80,4 +92,4 @@ Copies `command-quest.html` to `~/Games/CommandQuest` and adds Command Quest to 
 
 ## Licence
 
-Apache License 2.0 (see `LICENSE`). It covers the code, the original art (the Operator model and its concept image, the enemies, the town, the icon), the music and the text. Command Quest uses no Red Hat logos or Red Hat fonts. To contribute, see `CONTRIBUTING.md`.
+Apache License 2.0 (see `LICENSE`). It covers the code, the original art (the Operator model and its concept image, the enemies, the town, the icon), the music and the text. It does not cover the official Red Hat logo or the Red Hat fonts (SIL OFL 1.1) in the Red Hat edition; see `NOTICE.md`. To contribute, see `CONTRIBUTING.md`.

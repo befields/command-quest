@@ -5,18 +5,21 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { ROOT, GAME, launch, open, phase, check, done } = require('./lib.cjs');
+const { ROOT, GAME, GAME_OPEN, launch, open, phase, check, done } = require('./lib.cjs');
 
 (async () => {
-  const html = fs.readFileSync(GAME, 'utf8');
-  for (const w of ['fetch', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource']) check(!new RegExp(`\\b${w}\\b`).test(html), `no ${w} in the built file`);
-  const urls = [...html.matchAll(/https?:\/\/[^\s"'`<>)\\]*/g)].map((m) => m[0]).filter((u) => !u.startsWith('http://www.w3.org/'));
-  check(urls.length === 0, `no web URLs except W3C namespaces${urls.length ? `: ${urls.join(', ')}` : ''}`);
-  check(!/\beval\(|new Function\(/.test(html), 'no eval or new Function');
-  check(/<meta http-equiv="Content-Security-Policy" content="default-src 'none';/.test(html), "CSP meta tag present with default-src 'none'");
-  check(/connect-src 'none'/.test(html) && !/unsafe-inline|unsafe-eval/.test(html), "connect-src 'none', no unsafe-inline or unsafe-eval");
-  const mb = fs.statSync(GAME).size / 1024 / 1024;
-  check(mb < 15, `size ${mb.toFixed(2)} MB (budget 15 MB)`);
+  for (const file of [GAME, GAME_OPEN]) {
+    const name = require('path').basename(file);
+    const html = fs.readFileSync(file, 'utf8');
+    for (const w of ['fetch', 'XMLHttpRequest', 'WebSocket', 'sendBeacon', 'EventSource']) check(!new RegExp(`\\b${w}\\b`).test(html), `${name}: no ${w} in the built file`);
+    const urls = [...html.matchAll(/https?:\/\/[^\s"'`<>)\\]*/g)].map((m) => m[0]).filter((u) => !u.startsWith('http://www.w3.org/'));
+    check(urls.length === 0, `${name}: no web URLs except W3C namespaces${urls.length ? `: ${urls.join(', ')}` : ''}`);
+    check(!/\beval\(|new Function\(/.test(html), `${name}: no eval or new Function`);
+    check(/<meta http-equiv="Content-Security-Policy" content="default-src 'none';/.test(html), `${name}: CSP meta tag present with default-src 'none'`);
+    check(/connect-src 'none'/.test(html) && !/unsafe-inline|unsafe-eval/.test(html), `${name}: connect-src 'none', no unsafe-inline or unsafe-eval`);
+    const mb = fs.statSync(file).size / 1024 / 1024;
+    check(mb < 15, `${name}: size ${mb.toFixed(2)} MB (budget 15 MB)`);
+  }
 
   // the guard: a scratch copy of the build with each network API added must fail postbuild
   const dist = path.join(ROOT, 'dist', 'index.html');
@@ -58,6 +61,18 @@ const { ROOT, GAME, launch, open, phase, check, done } = require('./lib.cjs');
   check(csp.length === 0, `no CSP violations${csp.length ? `: ${csp.join(' | ')}` : ''}`);
   check(requests.length === 0, `zero network requests${requests.length ? `: ${requests.join(', ')}` : ''}`);
   check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+  // the general edition: same strict CSP, no violations, no requests through a first fight
+  {
+    const o = await open(browser, { low: true, file: GAME_OPEN });
+    const req = [];
+    o.ctx.on('request', (r) => { const u = r.url(); if (!u.startsWith('file://') && !u.startsWith('data:') && !u.startsWith('blob:')) req.push(u); });
+    await o.page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`)); });
+    await o.page.reload(); await o.page.waitForFunction(() => window.__ez && window.__ez.frames > 2);
+    await o.page.keyboard.press('Enter'); await phase(o.page, 'intro'); await o.page.keyboard.press('Enter');
+    await phase(o.page, 'combat');
+    const v = await o.page.evaluate(() => window.__csp);
+    check(v.length === 0 && req.length === 0 && o.errors.length === 0, `general edition: no CSP violations, requests or page errors${[...v, ...req, ...o.errors].length ? `: ${[...v, ...req, ...o.errors].join(' | ')}` : ''}`);
+  }
   await browser.close();
   done();
 })().catch((e) => { console.error(e); process.exit(1); });

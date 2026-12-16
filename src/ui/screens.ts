@@ -1,5 +1,6 @@
 // Title, settings, pause, how to play, and the Practice room (no timer).
 import { h, clear, rich } from './dom.ts';
+import { officialLogo, TRADEMARK, RED_HAT } from '../brand.ts';
 import { Terminal } from './terminal.ts';
 import { WORLD1, allChallenges, roundSeconds, type Challenge } from '../game/world1.ts';
 import { Shell } from '../shell/shell.ts';
@@ -19,6 +20,7 @@ export function titleScreen(o: { settings: Settings; progress: Progress; onPlay:
   const levels = h('div', { class: 'levels' }, ...WORLD1.levels.map((L, i) => h('button', { class: 'btn', disabled: i > unlocked, 'aria-label': `${L.boss ? 'Boss' : `Level ${i + 1}`}: ${L.name}${i > unlocked ? ' (locked)' : ''}`, onclick: () => o.onPlay(i) },
     L.name, h('small', {}, `${L.boss ? 'Boss' : `Level ${i + 1}`}${o.progress.best[`${L.id}:${mode}`] ? ` · best ${o.progress.best[`${L.id}:${mode}`]} s` : i > unlocked ? ' · locked' : ''}`))));
   const card = h('div', { class: 'card panel' },
+    officialLogo('rhlogo-title'),
     h('h1', { class: 'logo', 'aria-label': 'Command Quest' }, h('span', { class: 'w1' }, 'command'), h('span', { class: 'z' }, 'quest'), h('span', { class: 'cursor', 'aria-hidden': 'true' })),
     h('p', { class: 'tagline' }, 'A typing adventure on the command line. World 1: Shell Street.'),
     h('div', { class: 'row', style: 'justify-content:center' }, pill), help,
@@ -29,7 +31,8 @@ export function titleScreen(o: { settings: Settings; progress: Progress; onPlay:
       h('button', { class: 'btn', id: 'ez-practice', onclick: o.onPractice }, 'Practice room'),
       h('button', { class: 'btn', onclick: o.onHelp }, 'How to play'),
       h('button', { class: 'btn', id: 'ez-settings', onclick: o.onSettings }, 'Settings')),
-    h('p', { class: 'muted', style: 'font-size:0.8em;margin-top:1em' }, 'Works offline. Nothing you type leaves this page.'));
+    h('p', { class: 'muted', style: 'font-size:0.8em;margin-top:1em' }, 'Works offline. Nothing you type leaves this page.'),
+    RED_HAT ? h('p', { class: 'muted trademark' }, TRADEMARK) : null);
   return h('div', { class: 'title' }, card);
 }
 
