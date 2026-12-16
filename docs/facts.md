@@ -210,3 +210,12 @@ Things a small simulation will likely simplify. The author can decide which ones
 - `tests/real-shell.test.ts` runs 85 command lines in real bash and GNU coreutils (in a fresh `mktemp -d` folder, `LC_ALL=C`) and in the simulation, and compares the exit status, the files afterwards, the working directory, the first error line and the words printed. On 2026-12-15 it found two differences, both fixed in the simulation: `cd a b` exits 2 in bash 5.3 (not 1), and `cp -r docs docs/inner` copies what was there before it reports "cannot copy a directory into itself".
 - `tests/content.test.ts` runs every accepted answer listed for every World 1 enemy through the judge, in the state the enemy is met in.
 - The game shows straight quotes in every message, including `mkdir`'s (the C locale form).
+
+## More facts
+
+Each later world has its own facts file, in the same format:
+
+- [World 2, Pipe Works](facts-w2.md)
+- [World 3, Permission Peak](facts-w3.md)
+- [World 4, Seeker's Woods](facts-w4.md)
+- [World 5, Service Harbor](facts-w5.md)

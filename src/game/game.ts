@@ -168,7 +168,7 @@ export class Game {
     const c = this.challenge;
     const step = this.round.length > 1 ? `Command ${this.chIdx + 1} of ${this.round.length}${this.enemy.rounds.length > 1 ? ` · Round ${this.roundIdx + 1} of ${this.enemy.rounds.length}` : ''}` : `Enemy ${this.enemyIdx + 1} of ${this.level.enemies.length}`;
     this.term.setChallenge(c, this.enemy.name, this.enemy.blurb, step, this.easy);
-    this.term.setPs1(this.shell.promptPath());
+    this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
     this.term.setTime(this.timeLeft, this.timeTotal);
     this.hitTokens.clear();
     this.renderHud();
@@ -224,7 +224,7 @@ export class Game {
     if (v.win) {
       this.checkTokens(`${line} `, true);
       this.shell = v.expected;
-      this.term.setPs1(this.shell.promptPath());
+      this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
       this.term.set('');
       this.audio.play('hit');
       const lastOfRound = this.chIdx === this.round.length - 1;

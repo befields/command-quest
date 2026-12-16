@@ -81,7 +81,8 @@ export class System {
   }
 }
 
-const pkg = (name: string) => REPO.find((p) => p.name === name);
+/** a package by name, or name.arch (jq.x86_64) */
+const pkg = (name: string) => REPO.find((p) => p.name === name || `${p.name}.${p.arch}` === name);
 function newSvc(name: string, running: boolean): Svc {
   const u = UNITS[name] ?? { desc: name, preset: 'disabled' as const };
   return { name, desc: u.desc, active: running ? 'active' : 'inactive', enabled: running, preset: u.preset };
@@ -189,7 +190,7 @@ const systemctl: CmdFn = (sh, args) => {
 };
 
 // ------------------------------------------------------------------ dnf and rpm
-const NEED_ROOT = 'This command has to be run with superuser privileges (under the root user on most systems).';
+const NEED_ROOT = 'The requested operation requires superuser privileges. Please log in as a user with elevated rights, or use the "--assumeno" or "--downloadonly" options to run the command without modifying the system state.';
 function addFiles(sh: Shell, p: Pkg) {
   for (const [path, content] of Object.entries(p.files ?? {})) {
     const parts = sh.abs(path);
@@ -218,14 +219,15 @@ const dnf: CmdFn = (sh, args) => {
   const verb = operands.shift();
   const sys = sh.sys;
   if (!verb) { sh.err('Missing command. Add "--help" for more information about the arguments.'); return 2; }
-  const v = verb === 'erase' ? 'remove' : verb;
+  const v = verb === 'rm' ? 'remove' : verb; // dnf5's only alias for remove is rm; erase is gone
   if ((v === 'install' || v === 'remove' || v === 'reinstall' || v === 'upgrade') && sh.euser !== 'root') { sh.err(NEED_ROOT); return 1; }
   switch (v) {
     case 'install': case 'remove': {
       if (!operands.length) { sh.err(`Missing positional argument "package_specs" for command "${v}"`); return 2; }
       const todo: Pkg[] = [];
-      for (const name of operands) {
-        const p = pkg(name);
+      for (const spec of operands) {
+        const p = pkg(spec);
+        const name = p ? p.name : spec;
         if (v === 'install') {
           if (!p) { sh.err('Failed to resolve the transaction:'); sh.err(`No match for argument: ${name}`); return 1; }
           if (sys.installed.has(name)) { sh.say(`Package "${nevra(p)}" is already installed.`); continue; }
@@ -233,8 +235,7 @@ const dnf: CmdFn = (sh, args) => {
         todo.push(p!);
       }
       if (!todo.length) { sh.say(''); sh.say('Nothing to do.'); return 0; }
-      sh.say('Updating and loading repositories:');
-      sh.say('Repositories loaded.');
+      if (!flags.has('quiet')) { sh.say('Updating and loading repositories:'); sh.say('Repositories loaded.'); }
       sh.say(`${v === 'install' ? 'Installing' : 'Removing'}:`);
       for (const p of todo) sh.say(` ${row(p, v === 'install' ? p.repo : '@System')}`);
       if (!flags.has('yes')) sh.say('Is this ok [y/N]: y   (Command Quest answers yes for you; scripts add -y)');
@@ -253,23 +254,28 @@ const dnf: CmdFn = (sh, args) => {
       return 0;
     }
     case 'list': {
-      const installedOnly = flags.has('installed') || operands[0] === 'installed';
-      if (operands[0] === 'installed' || operands[0] === 'available') operands.shift();
-      const avail = !installedOnly && (operands.length === 0 || true);
-      const want = (p: Pkg) => !operands.length || operands.some((o) => new RegExp(`^${o.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`).test(p.name));
+      // dnf5: filters are options (--installed); every positional word is a package pattern, so
+      // dnf4's `dnf list installed` looks for a package called "installed"
+      const installedOnly = flags.has('installed');
+      const avail = !installedOnly;
+      const glob = (o: string) => new RegExp(`^${o.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
+      const hit = (o: string, p: Pkg) => glob(o).test(p.name) || glob(o).test(`${p.name}.${p.arch}`);
+      const want = (p: Pkg) => !operands.length || operands.some((o) => hit(o, p));
       const inst = REPO.filter((p) => sys.installed.has(p.name) && want(p));
       const av = REPO.filter((p) => !sys.installed.has(p.name) && want(p));
       for (const name of operands) if (!name.includes('*')) sh.effects.push({ kind: 'query', what: 'package', name });
-      if (!inst.length && (installedOnly || !av.length)) { sh.err('No matching packages to list'); return 1; }
-      if (inst.length) { sh.say('Installed packages'); for (const p of inst) sh.say(row(p, '<unknown>')); }
+      if (!inst.length && (installedOnly || !av.length)) { sh.err('No matches found.'); return 1; }
+      for (const o of operands) if (!REPO.some((p) => hit(o, p) && (!installedOnly || sys.installed.has(p.name)))) sh.err(`No matches found for "${o}".`);
+      if (inst.length) { sh.say('Installed packages'); for (const p of inst) sh.say(row(p, p.repo)); }
       if (avail && av.length && !installedOnly) { if (inst.length) sh.say(''); sh.say('Available packages'); for (const p of av) sh.say(row(p, p.repo)); }
       return 0;
     }
     case 'info': {
       if (!operands.length) { sh.err('Missing positional argument "package_specs" for command "info"'); return 2; }
       let found = false;
-      for (const name of operands) {
+      for (let name of operands) {
         const p = pkg(name);
+        if (p) name = p.name;
         sh.effects.push({ kind: 'query', what: 'package', name });
         if (!p) continue;
         found = true;
@@ -282,9 +288,9 @@ const dnf: CmdFn = (sh, args) => {
     }
     case 'search': {
       if (!operands.length) { sh.err('Missing positional argument "patterns" for command "search"'); return 2; }
-      const hits = REPO.filter((p) => operands.some((o) => p.name.includes(o.toLowerCase()) || p.summary.toLowerCase().includes(o.toLowerCase())));
-      sh.say('Updating and loading repositories:');
-      sh.say('Repositories loaded.');
+      // dnf5-search(8): every pattern must match (name or summary, case-insensitive)
+      const hits = REPO.filter((p) => operands.every((o) => p.name.includes(o.toLowerCase()) || p.summary.toLowerCase().includes(o.toLowerCase())));
+      if (!flags.has('quiet')) { sh.say('Updating and loading repositories:'); sh.say('Repositories loaded.'); }
       if (!hits.length) { sh.say('No matches found.'); return 1; }
       sh.say(' Matched fields: name, summary');
       for (const p of hits) sh.say(` ${`${p.name}.${p.arch}`}\t${p.summary}`);

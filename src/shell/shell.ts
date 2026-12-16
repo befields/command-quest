@@ -65,12 +65,21 @@ export class Shell {
 
   static fromSpec(spec: FsSpec, cwd = '/home/op', sys?: SystemSpec): Shell { return new Shell({ fs: Fs.from(spec), cwd, sys: System.from(sys) }); }
 
-  clone(): Shell { return new Shell({ fs: this.fs.clone(), cwd: this.cwd, oldpwd: this.oldpwd, home: this.home, user: this.user, sys: this.sys.clone() }); }
+  clone(): Shell { const c = new Shell({ fs: this.fs.clone(), cwd: this.cwd, oldpwd: this.oldpwd, home: this.home, user: this.user, sys: this.sys.clone() }); c.lastCode = this.lastCode; return c; }
 
   /** Everything the judge compares: files (with owners and modes), services and packages. */
   snapshot(): string[] { return [...this.fs.snapshot(), ...this.sys.snapshot()]; }
 
   /** The prompt path as bash shows it: ~ for home. */
+  /** exit status of the last command, for $? */
+  lastCode = 0;
+
+  /** the machine's name for the prompt, from /etc/hostname */
+  hostname(): string {
+    const n = this.fs.get(['etc', 'hostname']);
+    return n && n.kind === 'file' ? n.content.trim() || 'localhost' : 'localhost';
+  }
+
   promptPath(): string {
     if (this.cwd === this.home) return '~';
     if (this.cwd.startsWith(`${this.home}/`)) return `~${this.cwd.slice(this.home.length)}`;
@@ -85,7 +94,7 @@ export class Shell {
       let prevOp: string | null = null;
       for (const { cmd, op } of parsed.steps) {
         const skip = (prevOp === '&&' && code !== 0) || (prevOp === '||' && code === 0);
-        if (!skip) code = this.runPipeline(cmd);
+        if (!skip) { code = this.runPipeline(cmd); this.lastCode = code; }
         prevOp = op;
       }
     } catch (e) {
@@ -176,12 +185,12 @@ export class Shell {
 
   // ---------------------------------------------------------------- expansion
   private vars(): Record<string, string> {
-    return { HOME: this.home, PWD: this.cwd, OLDPWD: this.oldpwd ?? '', USER: this.user, LOGNAME: this.user, SHELL: '/bin/bash', HOSTNAME: 'quest' };
+    return { HOME: this.home, PWD: this.cwd, OLDPWD: this.oldpwd ?? '', USER: this.user, LOGNAME: this.user, SHELL: '/bin/bash', HOSTNAME: 'quest', '?': String(this.lastCode) };
   }
 
   private expandVars(s: string): string {
     const v = this.vars();
-    return s.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_m, a, b) => v[a ?? b] ?? '');
+    return s.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*|\?)\}|\$([A-Za-z_][A-Za-z0-9_]*|\?)/g, (_m, a, b) => v[a ?? b] ?? '');
   }
 
   /** Expand one word into zero or more arguments. */

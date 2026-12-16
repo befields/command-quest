@@ -38,7 +38,7 @@ export function titleScreen(o: { settings: Settings; progress: Progress; world: 
   const card = h('div', { class: 'card panel' },
     officialLogo('rhlogo-title'),
     h('h1', { class: 'logo', 'aria-label': 'Command Quest' }, h('span', { class: 'w1' }, 'command'), h('span', { class: 'z' }, 'quest'), h('span', { class: 'cursor', 'aria-hidden': 'true' })),
-    h('p', { class: 'tagline' }, `A typing adventure on the command line. World ${W.n}: ${W.name}. `, h('span', { class: 'wskill' }, W.tagline)),
+    h('p', { class: 'tagline' }, 'A typing adventure on the command line. ', h('span', { class: 'wskill' }, W.tagline)),
     worlds,
     h('div', { class: 'row', style: 'justify-content:center' }, pill), help,
     h('button', { class: 'btn primary', id: 'ez-play', style: 'width:100%;font-size:1.15em', onclick: () => o.onPlay(resume ? unlocked : 0) },
@@ -180,7 +180,7 @@ export class Practice {
       this.term.setChallenge(it.c, it.level.enemies[it.enemy].name, it.level.enemies[it.enemy].blurb, 'No timer', this.settings().mode === 'easy');
       this.note.textContent = '';
     }
-    this.term.setPs1(this.shell.promptPath());
+    this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
     this.term.focus();
   }
 
@@ -188,7 +188,7 @@ export class Practice {
     if (this.current < 0) {
       const r = this.shell.run(line);
       if (this.shell.cleared) this.term.clearOut(); else this.term.echo(line, r.lines);
-      this.term.set(''); this.term.setPs1(this.shell.promptPath());
+      this.term.set(''); this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
       this.sfx(r.code === 0 ? 'hit' : 'miss');
       return;
     }

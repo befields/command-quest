@@ -127,7 +127,7 @@ const notDots = (n: string) => n !== '.' && n !== '..';
 const label = (snap: string) => snap.split('\t')[0];
 
 const SYSTEMCTL_VERBS = ['start', 'stop', 'restart', 'reload', 'enable', 'disable', 'status', 'is-active', 'is-enabled', 'is-failed', 'list-units', 'list-unit-files', 'daemon-reload', 'try-restart'];
-const DNF_VERBS = ['install', 'remove', 'erase', 'list', 'info', 'search', 'installed', 'available'];
+const DNF_VERBS = ['install', 'remove', 'rm', 'list', 'info', 'search'];
 const FIND_WORDS = ['-name', '-iname', '-path', '-type', '-user', '-group', '-perm', '-empty', '-size', '-maxdepth', '-mindepth', '-print', '-delete', '-exec', '-not', '!', '-o', '-or', '-a', '-and', '{}', ';', '+', '(', ')'];
 
 /**

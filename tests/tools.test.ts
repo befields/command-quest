@@ -17,6 +17,9 @@ test('sudo runs one command as root; the redirection is still yours', () => {
   assert.equal(s.run('sudo cat /srv/vault/key.txt').stdout, 'k');
   assert.equal(s.run('whoami').stdout, 'op'); assert.equal(s.run('sudo whoami').stdout, 'root');
   assert.equal(s.run('sudo echo x > /etc/new').stderr, 'bash: /etc/new: Permission denied');
+  // an existing file the login user can't write: the shell refuses before sudo runs
+  assert.equal(s.run('sudo echo x > /etc/motd').stderr, 'bash: /etc/motd: Permission denied');
+  assert.equal(s.run('cat /etc/motd').stdout, 'hi');
   assert.equal(s.run('echo x | sudo tee /etc/new').code, 0);
   assert.equal(s.fs.get(['etc', 'new'])?.owner, 'root');
   assert.equal(s.run('sudo cd /srv').stderr, 'sudo: cd: command not found');

@@ -4,7 +4,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const T = (f, ...a) => [path.join(__dirname, f), ...a];
 const GROUPS = {
-  unit: ['--test', ...['shell', 'judge', 'content', 'real-shell'].map((n) => path.join(__dirname, `${n}.test.ts`))],
+  unit: ['--test', ...['shell', 'judge', 'content', 'real-shell', 'real-tools', 'tools'].map((n) => path.join(__dirname, `${n}.test.ts`))],
   mutation: T('mutation.mjs'),
   offline: T('offline-test.cjs'),
   'play-easy': T('play-test.cjs', 'easy'),
@@ -12,6 +12,8 @@ const GROUPS = {
   'sizes-light': T('sizes-test.cjs', 'light'),
   'sizes-dark': T('sizes-test.cjs', 'dark'),
   editions: T('editions-test.cjs'),
+  worlds: T('worlds-test.cjs'),
+  'worlds-open': T('worlds-test.cjs', '--mode', 'expert', '--theme', 'dark', '--file', path.join(__dirname, '..', 'command-quest-open.html')),
 };
 const want = process.argv.slice(2); const names = want.length ? want : Object.keys(GROUPS);
 for (const n of names) if (!GROUPS[n]) { console.error(`unknown group ${n}; groups: ${Object.keys(GROUPS).join(', ')}`); process.exit(2); }

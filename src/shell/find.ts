@@ -2,6 +2,7 @@
 // -group, -perm, -empty, -size), depth limits (-maxdepth, -mindepth), operators (! -not -a -and -o
 // -or and parentheses) and actions (-print, -delete, -exec … {} \; and -exec … {} +). Directories are
 // read in name order, so output is stable (real find uses the order the filesystem returns).
+import { applyMode } from './perm.ts';
 import type { CmdFn } from './shell.ts';
 import { USERS, GROUPS } from './users.ts';
 import { size } from './fs.ts';
@@ -78,9 +79,10 @@ const find: CmdFn = (sh, args) => {
       case '-group': { const v = need(t); if (GROUPS[v] === undefined) throw new FindError(`find: '${v}' is not the name of an existing group`); return (c) => c.node.group === v; }
       case '-perm': {
         const v = need(t);
-        const m = /^([-/]?)([0-7]{1,4})$/.exec(v);
-        if (!m) throw new FindError(`find: invalid mode '${v}'`);
-        const bits = parseInt(m[2], 8);
+        // octal (644) or symbolic (u+x, o=w, g+w,o+w); symbolic modes start from 000, as in GNU find
+        const m = /^([-/]?)(.+)$/.exec(v)!;
+        const bits = /^[0-7]{1,4}$/.test(m[2]) ? parseInt(m[2], 8) : /^[ugoa]*[-+=][rwxXst]*(,[ugoa]*[-+=][rwxXst]*)*$/.test(m[2]) ? applyMode(m[2].replace(/(^|,)([-+=])/g, '$1a$2'), 0, false) : null;
+        if (bits === null) throw new FindError(`find: invalid mode '${v}'`);
         if (m[1] === '-') return (c) => (c.node.mode & bits) === bits;
         if (m[1] === '/') return (c) => bits === 0 || (c.node.mode & bits) !== 0;
         return (c) => (c.node.mode & 0o7777) === bits;

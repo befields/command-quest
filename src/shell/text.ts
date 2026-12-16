@@ -62,16 +62,20 @@ export function grepRegex(pat: string, kind: 'basic' | 'extended' | 'fixed', o: 
 
 // ------------------------------------------------------------------ grep
 const grep: CmdFn = (sh, args) => {
-  const { flags, values, operands } = parseOptions('grep', args, SPECS.grep);
+  const { flags, all, operands } = parseOptions('grep', args, SPECS.grep);
   let pattern: string;
-  if (flags.has('regexp')) pattern = values.regexp;
+  if (flags.has('regexp')) pattern = all.regexp.join('\n');
   else {
     if (!operands.length) { sh.err('Usage: grep [OPTION]... PATTERNS [FILE]...'); sh.err("Try 'grep --help' for more information."); return 2; }
     pattern = operands.shift()!;
   }
   const kind = flags.has('fixed') ? 'fixed' : flags.has('extended') ? 'extended' : 'basic';
   let re: RegExp;
-  try { re = grepRegex(pattern, kind, { icase: flags.has('icase'), word: flags.has('word'), line: flags.has('line') }); } catch { sh.err('grep: Unmatched ( or \\('); return 2; }
+  try {
+    // several patterns (-e a -e b, or one per line) match a line if any of them does
+    const res = pattern.split('\n').map((p) => grepRegex(p, kind, { icase: flags.has('icase'), word: flags.has('word'), line: flags.has('line') }));
+    re = res.length === 1 ? res[0] : new RegExp(res.map((r) => `(?:${r.source})`).join('|'), flags.has('icase') ? 'i' : '');
+  } catch { sh.err('grep: Unmatched ( or \\('); return 2; }
   const recursive = flags.has('recursive');
   const quiet = flags.has('quiet');
   const silent = flags.has('no-messages');
@@ -108,8 +112,14 @@ const grep: CmdFn = (sh, args) => {
     return any;
   };
 
+  // --include / --exclude match a file's base name, --exclude-dir a folder's, with shell globs
+  const globRe = (g: string) => new RegExp(`^${g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\[!/g, '[^')}$`);
+  const inc = (all.include ?? []).map(globRe), exc = (all.exclude ?? []).map(globRe), excDir = (all['exclude-dir'] ?? []).map(globRe);
+  const base = (p: string) => p.replace(/\/+$/, '').split('/').pop() ?? p;
   const walk = (shown: string, parts: string[], n: FsNode, viaDir: boolean) => {
     const showName = outFile === true || (outFile === 'dirs' && viaDir);
+    if (n.kind === 'file' && ((inc.length && !inc.some((r) => r.test(base(shown)))) || exc.some((r) => r.test(base(shown))))) return;
+    if (n.kind === 'dir' && viaDir && excDir.some((r) => r.test(base(shown)))) return;
     if (n.kind === 'dir') {
       if (!recursive) { report(`${shown}: Is a directory`); return; }
       if (!sh.can(n, 'r') || !sh.can(n, 'x')) { report(`${shown}: Permission denied`); return; }
@@ -359,4 +369,4 @@ const tee: CmdFn = (sh, args) => {
   return code;
 };
 
-export const TEXT_COMMANDS: Record<string, CmdFn> = { grep, head: headTail('head'), tail: headTail('tail'), sort, uniq, wc, cut, tee };
+export const TEXT_COMMANDS: Record<string, CmdFn> = { grep, egrep: (sh, a) => { sh.err('egrep: warning: egrep is obsolescent; using grep -E'); return grep(sh, ['-E', ...a]); }, fgrep: (sh, a) => { sh.err('fgrep: warning: fgrep is obsolescent; using grep -F'); return grep(sh, ['-F', ...a]); }, head: headTail('head'), tail: headTail('tail'), sort, uniq, wc, cut, tee };

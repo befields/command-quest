@@ -28,7 +28,7 @@ The Red Hat edition (`command-quest.html`) shows the official logo and uses the 
 ## House rules
 
 - One offline file. No network calls, no tracking, no external scripts. The build fails on any network API.
-- Every command fact is checked against the official man page or manual. Add the page you checked to `docs/facts.md` and to the pull request.
+- Every command fact is checked against the official man page or manual. Add the page you checked to `docs/facts.md` (or the world's `docs/facts-w2.md` … `docs/facts-w5.md`) and to the pull request.
 - Original art, music, levels and ideas only. No characters, art or levels from other games, and nothing generated from someone else's work.
 - Keyboard, touch, light and dark modes, Low graphics and reduced motion must keep working.
 - Text reaches the page only through `textContent`.

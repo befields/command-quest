@@ -92,6 +92,7 @@ function owners(cmd: 'chown' | 'chgrp'): CmdFn {
     if (cmd === 'chgrp') group = spec;
     else {
       const m = /^([^:.]*)(?:[:.](.*))?$/.exec(spec)!;
+      if (!spec.includes(':') && spec.includes('.')) sh.err("chown: warning: '.' should be ':'");
       user = m[1] || null;
       if (m[2] !== undefined) group = m[2] === '' && user ? USERS[user]?.group ?? null : m[2] || null;
       if (user && !USERS[user]) { sh.err(`chown: invalid user: '${spec}'`); return 1; }
@@ -113,7 +114,14 @@ function owners(cmd: 'chown' | 'chgrp'): CmdFn {
         const changed = node.owner !== newUser || node.group !== newGroup;
         const was = `${node.owner}:${node.group}`;
         node.owner = newUser; node.group = newGroup;
-        if (flags.has('verbose') || (flags.has('changes') && changed)) sh.say(changed ? `changed ownership of '${shown}' from ${was} to ${newUser}:${newGroup}` : `ownership of '${shown}' retained as ${newUser}:${newGroup}`);
+        if (flags.has('verbose') || (flags.has('changes') && changed)) {
+          // the same wording as GNU coreutils (describe_change in chown-core.c)
+          const quoted = `'${shown}'`;
+          if (cmd === 'chgrp') sh.say(changed ? `changed group of ${quoted} from ${was.split(':')[1]} to ${newGroup}` : `group of ${quoted} retained as ${newGroup}`);
+          else if (!user) sh.say(changed ? `changed ownership of ${quoted} from ${was} to :${newGroup}` : `group of ${quoted} retained as ${newGroup}`);
+          else if (group === null) sh.say(changed ? `changed ownership of ${quoted} from ${was.split(':')[0]} to ${newUser}` : `ownership of ${quoted} retained as ${newUser}`);
+          else sh.say(changed ? `changed ownership of ${quoted} from ${was} to ${newUser}:${newGroup}` : `ownership of ${quoted} retained as ${newUser}:${newGroup}`);
+        }
       });
     }
     return code;
@@ -160,4 +168,13 @@ const id: CmdFn = (sh, args) => {
   return 0;
 };
 
-export const PERM_COMMANDS: Record<string, CmdFn> = { chmod, chown: owners('chown'), chgrp: owners('chgrp'), touch, whoami, id };
+/** groups [USER]: the same as id -Gn */
+const groups: CmdFn = (sh, args) => {
+  if (args.length > 1) { for (const u of args) { if (!USERS[u]) { sh.err(`groups: '${u}': no such user`); return 1; } sh.say(`${u} : ${USERS[u].groups.join(' ')}`); } return 0; }
+  const u = args[0] ?? sh.euser;
+  if (!USERS[u]) { sh.err(`groups: '${u}': no such user`); return 1; }
+  sh.say(args.length ? `${u} : ${USERS[u].groups.join(' ')}` : USERS[u].groups.join(' '));
+  return 0;
+};
+
+export const PERM_COMMANDS: Record<string, CmdFn> = { chmod, chown: owners('chown'), chgrp: owners('chgrp'), touch, whoami, id, groups };
