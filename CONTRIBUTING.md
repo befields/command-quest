@@ -4,7 +4,7 @@ Thanks for helping. Small pull requests are easiest to review: one idea per pull
 
 ## Good ways to help
 
-- New challenges for World 1, or a whole new world (pipes, permissions, finding things)
+- New challenges for any of the five worlds, or ideas for a sixth (networking, processes, archives)
 - Commands the simulated shell gets wrong compared with real bash and coreutils
 - Enemies, props and music, built in the same rounded-toy style
 - Accessibility and small-screen fixes
