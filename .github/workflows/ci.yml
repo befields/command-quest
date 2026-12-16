@@ -31,11 +31,29 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Install GNU coreutils
+        run: |
+          # tests/real-shell.test.ts and tests/real-tools.test.ts compare the simulation with GNU coreutils,
+          # grep and findutils. Ubuntu 26.04 ships the uutils coreutils by default, so swap in the GNU ones.
+          sudo apt-get update -q
+          sudo apt-get install -y -q --allow-remove-essential coreutils-from-gnu
+      - name: Check the real tools are GNU
+        run: |
+          # The differential tests run these from /usr/bin:/bin with LC_ALL=C, as a normal user.
+          fail=0
+          for t in bash ls cat cp mv rm mkdir rmdir head tail sort uniq wc cut tee chmod touch grep find; do
+            v=$(PATH=/usr/bin:/bin "$t" --version 2>/dev/null | head -n 1)
+            echo "$t: $v"
+            case "$v" in *GNU*) ;; *) echo "::error::$t is not the GNU version"; fail=1 ;; esac
+          done
+          if [ "$(id -u)" = 0 ]; then echo "::error::the permission cases need a non-root user"; fail=1; fi
+          exit $fail
       - name: Build both editions (unit tests first)
         run: npm run build
-      - name: Check the committed files match the build
+      - name: Show the built files
         run: |
-          git diff --exit-code -- command-quest.html command-quest-open.html || { echo "::error::command-quest.html or command-quest-open.html is out of date. Run npm run build and commit the result."; exit 1; }
+          # command-quest.html and command-quest-open.html are build outputs (not committed), so there is nothing to diff.
+          ls -l command-quest.html command-quest-open.html
 
   unit:
     name: Unit and mutation tests
@@ -53,29 +71,43 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Check the real GNU tools the differential tests compare with
+      - name: Install GNU coreutils
         run: |
-          # tests/real-shell.test.ts and tests/real-tools.test.ts run these from /usr/bin:/bin with LC_ALL=C.
-          missing=0
-          for t in bash ls cat cp mv rm mkdir rmdir grep head tail sort uniq wc cut tee find chmod touch; do
-            PATH=/usr/bin:/bin command -v "$t" >/dev/null || { echo "::error::$t is missing"; missing=1; }
+          # tests/real-shell.test.ts and tests/real-tools.test.ts compare the simulation with GNU coreutils,
+          # grep and findutils. Ubuntu 26.04 ships the uutils coreutils by default, so swap in the GNU ones.
+          sudo apt-get update -q
+          sudo apt-get install -y -q --allow-remove-essential coreutils-from-gnu
+      - name: Check the real tools are GNU
+        run: |
+          # The differential tests run these from /usr/bin:/bin with LC_ALL=C, as a normal user.
+          fail=0
+          for t in bash ls cat cp mv rm mkdir rmdir head tail sort uniq wc cut tee chmod touch grep find; do
+            v=$(PATH=/usr/bin:/bin "$t" --version 2>/dev/null | head -n 1)
+            echo "$t: $v"
+            case "$v" in *GNU*) ;; *) echo "::error::$t is not the GNU version"; fail=1 ;; esac
           done
-          [ "$missing" = 0 ] || exit 1
-          for t in bash ls grep find sort; do PATH=/usr/bin:/bin "$t" --version | head -n 1; done
-          if [ "$(id -u)" = 0 ]; then echo "::error::the permission cases need a non-root user"; exit 1; fi
+          if [ "$(id -u)" = 0 ]; then echo "::error::the permission cases need a non-root user"; fail=1; fi
+          exit $fail
       - name: Unit tests (simulated shell, judge, content, real shell, real tools, tools)
         run: node tests/run-all.cjs unit
       - name: Mutation tests
         run: npm run test:mutation
 
   browser:
-    name: Browser tests (${{ matrix.group }})
+    name: Browser tests (${{ matrix.group }}${{ matrix.worlds && format(', worlds {0}', matrix.worlds) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        group: [offline, play-easy, play-expert, sizes-light, sizes-dark, editions, worlds, worlds-open]
+        group: [offline, play-easy, play-expert, sizes-light, sizes-dark, editions]
+        worlds: [""]
+        include:
+          # the worlds groups play four whole worlds each, so each runs as two jobs of two worlds
+          - { group: worlds, worlds: "2,3" }
+          - { group: worlds, worlds: "4,5" }
+          - { group: worlds-open, worlds: "2,3" }
+          - { group: worlds-open, worlds: "4,5" }
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,11 +126,12 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
           GROUP: ${{ matrix.group }}
+          EZ_WORLDS: ${{ matrix.worlds }}
         run: node tests/run-all.cjs "$GROUP"
       - name: Keep screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: shots-${{ matrix.group }}
+          name: shots-${{ strategy.job-index }}
           path: shots/
           retention-days: 7
