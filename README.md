@@ -63,3 +63,7 @@ Copies `exit-zero.html` to `~/Games/ExitZero` and adds Exit 0 to the app launche
 - `tools/postbuild.mjs` adds a hash-based Content Security Policy (`default-src 'none'`, `connect-src 'none'`) and fails the build if `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource` appear, or any web URL other than a W3C namespace.
 - Text reaches the page only through `textContent`.
 - `docs/facts.md` lists every accepted command form with links to the man pages and manuals it was checked against.
+
+## Licence
+
+Apache License 2.0 (see `LICENSE`). It covers the code, the original art (the Operator model and its concept image, the enemies, the town, the icon), the music and the text. Exit 0 uses no Red Hat logos or Red Hat fonts. To contribute, see `CONTRIBUTING.md`.

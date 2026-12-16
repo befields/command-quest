@@ -1,0 +1,34 @@
+# Contributing to Exit 0
+
+Thanks for helping. Small pull requests are easiest to review: one idea per pull request.
+
+## Good ways to help
+
+- New challenges for World 1, or a whole new world (pipes, permissions, finding things)
+- Commands the simulated shell gets wrong compared with real bash and coreutils
+- Enemies, props and music, built in the same rounded-toy style
+- Accessibility and small-screen fixes
+
+## Build and test
+
+Node.js 22 or later, and Google Chrome or Playwright's Chromium.
+
+```bash
+npm ci
+npm run build   # unit tests, typecheck, Vite, then tools/postbuild.mjs → exit-zero.html
+npm test        # every test group: unit, mutation, offline, both play-throughs, every screen size
+```
+
+A change to the shell or the judge needs a test in `tests/`. A new command form also needs a line in `tests/real-shell.test.ts`, which runs it in real bash. See the README for every test group.
+
+## House rules
+
+- One offline file. No network calls, no tracking, no external scripts. The build fails on any network API.
+- Every command fact is checked against the official man page or manual. Add the page you checked to `docs/facts.md` and to the pull request.
+- Original art, music, levels and ideas only. No characters, art or levels from other games, and nothing generated from someone else's work.
+- Keyboard, touch, light and dark modes, Low graphics and reduced motion must keep working.
+- Text reaches the page only through `textContent`.
+
+## Licence
+
+By sending a pull request you agree that your contribution is licensed under the Apache License 2.0, the same as the rest of this repository (see `LICENSE`).
