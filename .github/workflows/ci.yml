@@ -36,7 +36,7 @@ jobs:
           # tests/real-shell.test.ts and tests/real-tools.test.ts compare the simulation with GNU coreutils,
           # grep and findutils. Ubuntu 26.04 ships the uutils coreutils by default, so swap in the GNU ones.
           sudo apt-get update -q
-          sudo apt-get install -y -q --allow-remove-essential coreutils-from-gnu
+          sudo apt-get install -y -q --allow-remove-essential coreutils-from-gnu coreutils-from-uutils-
       - name: Check the real tools are GNU
         run: |
           # The differential tests run these from /usr/bin:/bin with LC_ALL=C, as a normal user.
@@ -76,7 +76,7 @@ jobs:
           # tests/real-shell.test.ts and tests/real-tools.test.ts compare the simulation with GNU coreutils,
           # grep and findutils. Ubuntu 26.04 ships the uutils coreutils by default, so swap in the GNU ones.
           sudo apt-get update -q
-          sudo apt-get install -y -q --allow-remove-essential coreutils-from-gnu
+          sudo apt-get install -y -q --allow-remove-essential coreutils-from-gnu coreutils-from-uutils-
       - name: Check the real tools are GNU
         run: |
           # The differential tests run these from /usr/bin:/bin with LC_ALL=C, as a normal user.
