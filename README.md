@@ -10,6 +10,10 @@
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 [![One HTML file](https://img.shields.io/badge/one-HTML_file-555)](#build-and-test)
 [![Works offline](https://img.shields.io/badge/works-offline-2e7d32)](docs/security.md)
+[![CI](https://github.com/befields/command-quest/actions/workflows/ci.yml/badge.svg)](https://github.com/befields/command-quest/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/befields/command-quest/actions/workflows/codeql.yml/badge.svg)](https://github.com/befields/command-quest/actions/workflows/codeql.yml)
+[![Security](https://github.com/befields/command-quest/actions/workflows/security.yml/badge.svg)](https://github.com/befields/command-quest/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/befields/command-quest/badge)](https://scorecard.dev/viewer/?uri=github.com/befields/command-quest)
 
 ### [▶ Play now](https://befields.github.io/arcade-remix/#play=command-quest)
 
@@ -182,6 +186,10 @@ node tests/run-all.cjs unit mutation offline   # some groups
 | `worlds-open` | the same in the general edition, Expert, dark (`tests/worlds-test.cjs`) |
 | `editions` | the Red Hat and general editions: logo, fonts and trademark line only in the Red Hat one, light and dark, phone and desktop (`tests/editions-test.cjs`) |
 | `sizes-light`, `sizes-dark` | 390×844 to 2560×1440, full graphics: layout, text size, touch targets, screenshots in `shots/` (`tests/sizes-test.cjs`) |
+
+Set `CHROME_PATH` to run the browser checks in an installed Chrome instead of Playwright's Chromium.
+
+CI runs every group on every pull request and every push to main: the build (with the unit tests) plus a check that the committed HTML files match it, the unit and mutation tests against the runner's real bash and GNU tools, and each browser group as its own job in headless Chrome. CodeQL, a gitleaks secret scan, `npm audit`, an OWASP ZAP scan of the built game and a dependency review run alongside.
 
 Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=light|dark`, `#q=low`.
 
