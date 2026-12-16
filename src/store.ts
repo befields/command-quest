@@ -11,13 +11,23 @@ export interface Settings {
   sound: number; // 0..1
 }
 
-export interface Progress {
+export interface WorldProgress {
   /** Highest level index unlocked, per mode. */
   unlocked: Record<Mode, number>;
+  /** Boss beaten, per mode. */
+  done: Record<Mode, boolean>;
+}
+
+export interface Progress {
+  /** per world id (w1 … w5) */
+  worlds: Record<string, WorldProgress>;
   /** Best clear time in seconds per level id and mode. */
   best: Record<string, number>;
-  worldDone: Record<Mode, boolean>;
+  /** The world picked on the title screen. */
+  current: string;
 }
+
+export const WORLD_IDS = ['w1', 'w2', 'w3', 'w4', 'w5'];
 
 const KEY_SETTINGS = 'command-quest.settings';
 const KEY_PROGRESS = 'command-quest.progress';
@@ -45,13 +55,21 @@ export function saveSettings(s: Settings) {
 }
 
 export function loadProgress(): Progress {
-  const p = read<Progress>(KEY_PROGRESS);
+  const p = read<Progress & { unlocked?: Record<Mode, number>; worldDone?: Record<Mode, boolean> }>(KEY_PROGRESS);
+  const worlds: Record<string, WorldProgress> = {};
+  for (const id of WORLD_IDS) {
+    // progress saved before there were five worlds belongs to World 1
+    const w = p.worlds?.[id] ?? (id === 'w1' && p.unlocked ? { unlocked: p.unlocked, done: p.worldDone ?? { easy: false, expert: false } } : undefined);
+    worlds[id] = { unlocked: { easy: num(w?.unlocked?.easy), expert: num(w?.unlocked?.expert) }, done: { easy: !!w?.done?.easy, expert: !!w?.done?.expert } };
+  }
   return {
-    unlocked: { easy: num(p.unlocked?.easy), expert: num(p.unlocked?.expert) },
+    worlds,
     best: typeof p.best === 'object' && p.best ? Object.fromEntries(Object.entries(p.best).filter(([, v]) => typeof v === 'number')) : {},
-    worldDone: { easy: !!p.worldDone?.easy, expert: !!p.worldDone?.expert },
+    current: typeof p.current === 'string' && WORLD_IDS.includes(p.current) ? p.current : 'w1',
   };
 }
+/** Is world i (0-based) open in this mode? World 1 always is; the rest after the one before is cleared. */
+export function worldOpen(p: Progress, i: number, mode: Mode): boolean { return i === 0 || !!p.worlds[WORLD_IDS[i - 1]]?.done[mode]; }
 export function saveProgress(p: Progress) { write(KEY_PROGRESS, p); }
 
 const clamp01 = (n: unknown) => (typeof n === 'number' && isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.6);

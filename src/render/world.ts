@@ -4,20 +4,16 @@
 import * as THREE from 'three';
 import type { View, Stage } from './stage.ts';
 import { buildTown, LEVEL_SPANS, type Town } from './town.ts';
-import { buildHero, buildEnemy, buildPickup, castOrigin, type Hero, type EnemyActor } from './actors.ts';
+import { THEMES } from './themes.ts';
+import { buildHero, buildEnemy, buildPickup, castOrigin, bigKinds, type Hero, type EnemyActor } from './actors.ts';
 import { Fx, HIT_COLORS } from './fx.ts';
 import { damp, easeOutBack } from './util.ts';
-import type { EnemyKind, PowerKind } from '../game/world1.ts';
+import type { EnemyKind, PowerKind } from '../game/types.ts';
 
 type CamMode = 'title' | 'walk' | 'combat' | 'practice';
 
-const SKY = {
-  light: { bg: '#f7dcc0', fog: '#f4d6b8', hemiSky: '#fff0d6', hemiGround: '#87a364', hemi: 1.05, sun: '#ffd49a', sunI: 2.5, sunPos: [-22, 26, 16], win: 0, lamp: 0.35 },
-  dark: { bg: '#2a2445', fog: '#2c2648', hemiSky: '#8f86d6', hemiGround: '#3c3352', hemi: 0.62, sun: '#ff9c66', sunI: 1.55, sunPos: [-28, 14, 12], win: 1.1, lamp: 1.5 },
-};
-
-/** A folder-house's corners reach this far past its footprint radius; its roof tops out at HOUSE_TOP. */
-const HOUSE_CORNER = 0.6, HOUSE_TOP = 4.9;
+/** A house's corners reach this far past its footprint radius (its height comes from the theme). */
+const HOUSE_CORNER = 0.6;
 /** Combat camera direction from the fight: from one side of the street, swung `toward` the enemy
  *  (negative: toward the hero), from above. */
 function combatOffset(side: THREE.Vector3, dir: THREE.Vector3, toward: number): THREE.Vector3 {
@@ -27,7 +23,7 @@ function combatOffset(side: THREE.Vector3, dir: THREE.Vector3, toward: number): 
 export class World implements View {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.5, 240);
-  readonly town: Town;
+  town: Town;
   readonly hero: Hero;
   readonly fx = new Fx();
   private hemi: THREE.HemisphereLight;
@@ -62,7 +58,7 @@ export class World implements View {
 
   constructor(stage: Stage) {
     this.stage = stage;
-    this.town = buildTown();
+    this.town = buildTown(THEMES.w1);
     this.scene.add(this.town.group);
     this.hemi = new THREE.HemisphereLight('#fff', '#888', 1);
     this.sun = new THREE.DirectionalLight('#fff', 2);
@@ -81,9 +77,20 @@ export class World implements View {
     this.placeHero(0);
   }
 
+  /** Show another world's island (rebuilds the scenery; the path is the same shape in every world). */
+  setWorld(id: string) {
+    if (this.town.theme.id === id || !THEMES[id]) return;
+    this.scene.remove(this.town.group);
+    this.town.dispose();
+    this.town = buildTown(THEMES[id]);
+    this.scene.add(this.town.group);
+    this.setTheme(this.dark);
+  }
+  get worldId() { return this.town.theme.id; }
+
   setTheme(dark: boolean) {
     this.dark = dark;
-    const s = dark ? SKY.dark : SKY.light;
+    const s = dark ? this.town.theme.sky.dark : this.town.theme.sky.light;
     this.scene.background = new THREE.Color(s.bg);
     (this.scene.fog as THREE.Fog).color.set(s.fog);
     this.hemi.color.set(s.hemiSky); this.hemi.groundColor.set(s.hemiGround);
@@ -144,7 +151,7 @@ export class World implements View {
     this.removeEnemy();
     const e = buildEnemy(kind);
     this.enemy = e;
-    const p = this.town.curve.getPointAt(Math.min(0.999, u + 0.028 * (kind === 'logblob' ? 1.6 : 1)));
+    const p = this.town.curve.getPointAt(Math.min(0.999, u + 0.028 * (bigKinds.has(kind) ? 1.6 : 1)));
     e.group.position.set(p.x, 0.18, p.z);
     const h = this.hero.group.position;
     e.group.rotation.y = Math.atan2(h.x - p.x, h.z - p.z);
@@ -228,7 +235,7 @@ export class World implements View {
         const n = Math.ceil(cam.distanceTo(t) / 0.5);
         for (let i = 1; i < n; i++) {
           const f = i / n, py = t.y + (cam.y - t.y) * f;
-          if (py > HOUSE_TOP) break;
+          if (py > this.town.houseTop) break;
           const px = t.x + (cam.x - t.x) * f, pz = t.z + (cam.z - t.z) * f;
           for (const hs of this.town.houses) m = Math.min(m, Math.hypot(hs.x - px, hs.z - pz) - hs.r - HOUSE_CORNER);
         }
@@ -316,7 +323,7 @@ export class World implements View {
     // combat dims the world; a warm spot stays on the fighters
     const wantDim = this.mode === 'combat' ? 1 : 0;
     this.dim = damp(this.dim, wantDim, 4, dt || 0.016);
-    const s = this.dark ? SKY.dark : SKY.light;
+    const s = this.dark ? this.town.theme.sky.dark : this.town.theme.sky.light;
     this.hemi.intensity = s.hemi * (1 - this.dim * 0.55);
     this.sun.intensity = s.sunI * (1 - this.dim * 0.5);
     const hp = this.hero.group.position;

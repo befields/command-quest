@@ -1,7 +1,8 @@
 // The hero (an original sculpted model), the enemies and the power-up props (rounded toys from primitives).
 import * as THREE from 'three';
 import { toy, ownToy, rbox, sphere, cyl, capsule, mesh, eyes, labelTexture, damp } from './util.ts';
-import type { EnemyKind, PowerKind } from '../game/world1.ts';
+import type { EnemyKind, PowerKind } from '../game/types.ts';
+import { ENEMY_BUILDERS, type EnemyCtx } from './enemies.ts';
 import { parseGlb, decodeBase64 } from './glb.ts';
 import operatorGlb from 'virtual:operator-glb';
 
@@ -162,6 +163,9 @@ export interface EnemyActor {
 }
 
 const flashable = (m: THREE.MeshStandardMaterial) => { m.emissive = new THREE.Color('#ffffff'); m.emissiveIntensity = 0; return m; };
+
+/** Enemy kinds that stand further back (bosses). */
+export const bigKinds = new Set<string>(['logblob']);
 
 export function buildEnemy(kind: EnemyKind): EnemyActor {
   const group = new THREE.Group();
@@ -335,6 +339,13 @@ export function buildEnemy(kind: EnemyKind): EnemyActor {
       }
       idle.push((t) => { blob.scale.set(1 + Math.sin(t * 3) * 0.04, 0.85 - Math.sin(t * 3) * 0.04, 1 + Math.sin(t * 3) * 0.04); });
       height = 0.75 * s; break;
+    }
+    default: {
+      // later worlds' enemies live in src/render/enemies-wN.ts
+      const ctx: EnemyCtx = { inner, M, eyes, ghostBody, idle, height: 1, float: 0, spin: 0, big: false };
+      const b = ENEMY_BUILDERS[kind];
+      if (b) b(ctx); else { ghostBody(`hsl(${[...kind].reduce((a, c) => a + c.charCodeAt(0), 0) % 360}, 60%, 70%)`, 0.9); ctx.height = height; }
+      height = ctx.height; float = ctx.float; spin = ctx.spin; bigKinds.add(ctx.big ? kind : '');
     }
   }
 

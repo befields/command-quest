@@ -21,17 +21,22 @@ const content = (s: Shell, p: string) => { const n = s.fs.get(p.split('/').filte
 const listed = (r: ReturnType<Shell['run']>) => r.effects.filter((e) => e.kind === 'list').flatMap((e) => (e.kind === 'list' ? e.names : []));
 
 test('parse: quotes, escapes, operators', () => {
-  assert.equal(parse(`echo 'a b' "c d" e\\ f`).steps[0].cmd.words.length, 4);
+  assert.equal(parse(`echo 'a b' "c d" e\\ f`).steps[0].cmd.cmds[0].words.length, 4);
+  assert.equal(parse('ls | sort | head -1 > out.txt').steps[0].cmd.cmds.length, 3);
+  assert.throws(() => parse('ls |'));
+  assert.throws(() => parse('ls >'));
   assert.equal(parse('ls; pwd && cd || ls').steps.length, 4);
   assert.throws(() => parse("echo 'oops"));
   assert.throws(() => parse('ls &&'));
   assert.throws(() => parse('&& ls'));
 });
 
-test('pipes and redirection are refused with a friendly message', () => {
-  const r = sh().run('ls | cat');
-  assert.equal(r.code, 2); assert.match(r.stderr, /later world/);
-  assert.match(sh().run('ls > x').stderr, /Redirection/);
+test('pipes and redirection run; background jobs are refused with a friendly message', () => {
+  const s = sh();
+  assert.equal(s.run('ls | wc -l').stdout, String(s.run('ls -1').stdout.split('\n').length));
+  assert.equal(s.run('echo hi > x').code, 0); assert.equal(s.run('cat x').stdout, 'hi');
+  const r = sh().run('ls &');
+  assert.equal(r.code, 2); assert.match(r.stderr, /Background jobs/);
 });
 
 test('pwd and cd', () => {
@@ -186,7 +191,7 @@ test('command lists: ; && ||', () => {
 test('unknown and later-world commands', () => {
   assert.equal(sh().run('sl').stderr, 'bash: sl: command not found');
   assert.equal(sh().run('sl').code, 127);
-  assert.match(sh().run('grep x notes.txt').stderr, /World 2/);
+  assert.match(sh().run('vim notes.txt').stderr, /doesn't simulate/);
 });
 
 test('clone is independent', () => {

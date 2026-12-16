@@ -44,7 +44,8 @@ function snapReal(root: string): string[] {
   const walk = (d: string, rel: string) => {
     for (const name of readdirSync(d).sort()) {
       const full = path.join(d, name), r = `${rel}/${name}`;
-      if (statSync(full).isDirectory()) { out.push(`${r}/`); walk(full, r); } else out.push(`${r}\t${readFileSync(full, 'utf8')}`);
+      const st = statSync(full), mode = (st.mode & 0o7777).toString(8).padStart(4, '0');
+      if (st.isDirectory()) { out.push(`${r}/\t${mode}`); walk(full, r); } else out.push(`${r}\t${mode}\t${readFileSync(full, 'utf8')}`);
     }
   };
   walk(root, '');
@@ -58,7 +59,7 @@ for (const cmd of CASES) {
     const root = makeReal();
     try {
       const marker = '__EZ_CWD__';
-      const r = spawnSync('bash', ['--norc', '--noprofile', '-c', `${cmd}\nst=$?\necho "${marker}$PWD" >&2\nexit $st`], {
+      const r = spawnSync('bash', ['--norc', '--noprofile', '-c', `umask 022\n${cmd}\nst=$?\necho "${marker}$PWD" >&2\nexit $st`], {
         cwd: root, env: { PATH: '/usr/bin:/bin', HOME: root, LC_ALL: 'C', PWD: root }, encoding: 'utf8',
       });
       const errLines = r.stderr.split('\n');
@@ -70,7 +71,7 @@ for (const cmd of CASES) {
       const s = sim.run(cmd);
       assert.equal(s.code === 0, r.status === 0, `exit status: real ${r.status}, sim ${s.code} (${s.stderr} | ${realErr})`);
       if (r.status !== 0 && !/^bash: cd: -/.test(realErr)) assert.equal(s.code, r.status, 'same non-zero status');
-      const simSnap = sim.fs.snapshot().filter((x) => x.startsWith('/w/') && x !== '/w/').map((x) => x.slice(2));
+      const simSnap = sim.fs.snapshot().filter((x) => x.startsWith('/w/') && !x.startsWith('/w/\t')).map((x) => x.slice(2).replace(/\t[^\t ]+ (\d{4})/, '\t$1'));
       assert.deepEqual(simSnap, snapReal(root), 'same files afterwards');
       assert.equal(path.relative('/w', sim.cwd), realCwd, 'same working directory');
       assert.equal(s.stderr.split('\n')[0], realErr.split('\n')[0], 'same first error line');

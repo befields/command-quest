@@ -54,9 +54,11 @@ async function typeAndRun(page, text) {
   check(kills === 19, `all 19 enemies defeated (got ${kills})`);
   check([0, 1, 2, 3].every((l) => seenLevels.has(l)), 'all three levels and the boss were played');
   check(/Shell Street is tidy/.test(await page.evaluate(() => window.__ez.layer)), 'world-clear card shown');
+  check(/World 2 is open: Pipe Works/.test(await page.evaluate(() => window.__ez.layer)) && await page.locator('#ez-nextworld').count() === 1, 'world-clear card opens World 2 and offers to go on');
   await shot(page, `play-${MODE}-world-clear`);
-  await page.keyboard.press('Enter');
+  await page.locator('#ez-title').click();
   await page.waitForFunction(() => window.__ez.screen === 'title');
+  check(await page.locator('#ez-world-2').isEnabled(), 'World 2 is open on the title afterwards');
   const locked = await page.locator('.levels .btn[disabled]').count();
   check(locked === 0, 'every level unlocked on the title afterwards');
 

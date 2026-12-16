@@ -43,7 +43,9 @@ export class Terminal {
     this.setPs1('~');
   }
 
-  setPs1(path: string) { clear(this.ps1); this.ps1.append(h('span', { class: 'host' }, 'op@shell-street'), `:${path}$`); }
+  setPs1(path: string, host = this.host) { this.host = host; clear(this.ps1); this.ps1.append(h('span', { class: 'host' }, `op@${host}`), `:${path}$`); }
+  /** the machine name in the prompt (each world's /etc/hostname) */
+  host = 'shell-street';
 
   setChallenge(c: Challenge, foe: string, blurb: string, step: string, ghost: boolean, freeText?: string) {
     clear(this.foe); this.foe.append(foe, h('small', {}, blurb));

@@ -8,7 +8,8 @@ import { Audio } from './audio/audio.ts';
 import { Game } from './game/game.ts';
 import { titleScreen, modal, settingsBody, helpBody, Practice } from './ui/screens.ts';
 import { h, clear } from './ui/dom.ts';
-import { loadSettings, saveSettings, loadProgress, saveProgress, type Settings } from './store.ts';
+import { loadSettings, saveSettings, loadProgress, saveProgress, worldOpen, WORLD_IDS, type Settings } from './store.ts';
+import { WORLDS } from './game/worlds.ts';
 
 const hash = new URLSearchParams(location.hash.slice(1));
 const FAST = hash.get('fast') === '1';
@@ -16,6 +17,12 @@ const settings: Settings = loadSettings();
 if (hash.get('q') === 'low') settings.lowGraphics = true;
 if (hash.get('theme') === 'light' || hash.get('theme') === 'dark') settings.theme = hash.get('theme') as 'light' | 'dark';
 let progress = loadProgress();
+// #world=N (tests): open worlds 1..N and pick N
+const hashWorld = Number(hash.get('world'));
+if (hashWorld >= 1 && hashWorld <= WORLDS.length) {
+  for (let i = 0; i < hashWorld - 1; i++) { progress.worlds[WORLD_IDS[i]].done.easy = true; progress.worlds[WORLD_IDS[i]].done.expert = true; }
+  progress.current = WORLD_IDS[hashWorld - 1];
+}
 applyEdition();
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -29,6 +36,16 @@ world.fx.reduced = reduced.matches;
 stage.setView(world);
 if (FAST) world.walkSpeed = 22;
 const audio = new Audio();
+/** the world picked on the title (and being played) */
+let worldIdx = Math.max(0, WORLD_IDS.indexOf(progress.current));
+if (!worldOpen(progress, worldIdx, settings.mode)) worldIdx = 0;
+function setWorld(i: number) {
+  worldIdx = i;
+  progress.current = WORLD_IDS[i]; saveProgress(progress);
+  world.setWorld(WORLD_IDS[i]);
+  audio.setWorld(WORLD_IDS[i]);
+}
+setWorld(worldIdx);
 
 type Screen = 'title' | 'game' | 'practice';
 let screen: Screen = 'title';
@@ -51,6 +68,7 @@ const game = new Game(world, audio, {
   saveProgress: (p) => { progress = p; saveProgress(p); },
   toTitle: () => showTitle(),
   openPause: () => openPause(),
+  setWorld: (i) => setWorld(i),
   fast: FAST,
 });
 
@@ -65,8 +83,10 @@ function showTitle() {
   world.setMode('title');
   world.placeHero(world.levelStartU(0));
   game.root.remove();
+  if (!worldOpen(progress, worldIdx, settings.mode)) setWorld(0);
   const t = titleScreen({
-    settings, progress,
+    settings, progress, world: worldIdx,
+    onWorld: (i) => { setWorld(i); showTitle(); (document.getElementById(`ez-world-${i + 1}`) as HTMLElement | null)?.focus(); },
     onPlay: (i) => startGame(i),
     onPractice: () => showPractice(),
     onSettings: () => openSettings(),
@@ -74,7 +94,7 @@ function showTitle() {
     onMode: (m) => { settings.mode = m; saveSettings(settings); showTitle(); (document.querySelector('.modepill [aria-pressed="true"]') as HTMLElement | null)?.focus(); },
   });
   setScreen(t);
-  if (!document.querySelector('.modepill :focus')) (t.querySelector('#ez-play') as HTMLElement | null)?.focus({ preventScroll: true });
+  if (!document.querySelector('.modepill :focus, .worlds :focus')) (t.querySelector('#ez-play') as HTMLElement | null)?.focus({ preventScroll: true });
 }
 
 function startGame(level: number) {
@@ -83,7 +103,7 @@ function startGame(level: number) {
   setScreen(null);
   screen = 'game';
   ui.append(game.root);
-  game.startLevel(level, { fresh: true });
+  game.startLevel(level, { fresh: true, world: worldIdx });
 }
 
 function showPractice() {
@@ -92,7 +112,7 @@ function showPractice() {
   game.stop(); game.root.remove();
   screen = 'practice';
   world.setMode('practice');
-  practice = new Practice(() => showTitle(), () => settings, (n) => audio.play(n));
+  practice = new Practice(() => showTitle(), () => settings, (n) => audio.play(n), worldIdx);
   setScreen(practice.el);
   practice.focus();
 }
@@ -147,6 +167,8 @@ window.__ez = {
   get screen() { return screen; },
   get phase() { return game.phase; },
   get level() { return game.levelIdx; },
+  get world() { return worldIdx + 1; },
+  get island() { return world.worldId; },
   get enemy() { return game.enemyIdx; },
   get round() { return game.roundIdx; },
   get step() { return game.chIdx; },

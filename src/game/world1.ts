@@ -4,55 +4,8 @@
 // restarts the level from its starting files.
 
 import type { FsSpec } from '../shell/fs.ts';
-import type { Goal } from '../shell/judge.ts';
-
-export type Tier = 1 | 2 | 3 | 4;
-export type EnemyKind = 'echo' | 'fog' | 'letter' | 'signpost' | 'dust' | 'stair' | 'dotghost' | 'scroll' | 'fragile' | 'wraith' | 'root' | 'keyhole' | 'mimic' | 'mole' | 'drake' | 'hollow' | 'gremlin' | 'blobling' | 'logblob';
-export type PowerKind = 'coffee' | 'tab' | 'man' | 'sudo';
-
-export interface Challenge {
-  id: string;
-  tier: Tier;
-  /** What the player reads. Tier 1: "Type: pwd". Tier 2: "bash: list files". Tier 3/4: the goal. */
-  prompt: string;
-  /** Accepted answers; the first is the reference the judge compares against. Others are examples shown after a death. */
-  answers: string[];
-  goal: Goal;
-  /** Syntax pattern shown faintly in Easy mode and by the man page power-up. */
-  pattern: string;
-  /** One line shown after a kill. */
-  explain: string;
-  /** The man page NAME line(s) shown after a death. */
-  man: string[];
-  /** Command names this challenge uses (Tab completion, typing feedback). */
-  commands: string[];
-}
-
-export interface Enemy {
-  kind: EnemyKind;
-  name: string;
-  /** What real problem it stands for. */
-  blurb: string;
-  /** One challenge, or several in a row on one timer (the boss). */
-  rounds: Challenge[][];
-}
-
-export interface Level {
-  id: string;
-  name: string;
-  subtitle: string;
-  /** Seconds per command in Expert; Easy multiplies by EASY_FACTOR. */
-  seconds: number;
-  fs: FsSpec;
-  cwd: string;
-  enemies: Enemy[];
-  /** Power-ups lying on the path before enemy i. */
-  pickups: { before: number; kind: PowerKind }[];
-  boss?: boolean;
-}
-
-export const EASY_FACTOR = 1.75;
-export const TIMER = { start: 8, floor: 4 };
+import { challengeMaker, type Level, type WorldDef } from './types.ts';
+export { EASY_FACTOR, TIMER, roundSeconds, type Challenge, type Enemy, type Level, type Tier, type EnemyKind, type PowerKind } from './types.ts';
 
 export const MAN: Record<string, string> = {
   ls: 'ls - list directory contents',
@@ -82,10 +35,7 @@ const HOME_FS: FsSpec = {
   '/home/op/projects/site/index.html': '<h1>Shell Street</h1>\n',
 };
 
-const ch = (c: Omit<Challenge, 'man' | 'commands'> & { commands?: string[] }): Challenge => {
-  const commands = c.commands ?? [...new Set(c.answers[0].split(/\s*(?:&&|;|\|\|)\s*/).map((s) => s.trim().split(/\s+/)[0]))];
-  return { ...c, commands, man: commands.map((k) => MAN[k]).filter(Boolean) };
-};
+const ch = challengeMaker(MAN);
 
 const LEVEL1: Level = {
   id: 'w1-l1', name: 'Front Door', subtitle: 'Where am I? What is here?', seconds: 8,
@@ -144,24 +94,17 @@ const BOSS: Level = {
         [
           ch({ id: 'boss-rm-r', tier: 3, prompt: 'Remove the folder junk and everything in it', answers: ['rm -r junk', 'rm -rf junk', 'rm -R junk', 'rm --recursive junk/'], goal: { output: 'none' }, pattern: 'rm -r <folder>', explain: 'rm -r removes a folder and everything inside it. Read it twice before you press Enter.' }),
           ch({ id: 'boss-cp', tier: 3, prompt: 'Copy notes.txt into /tmp', answers: ['cp notes.txt /tmp', 'cp notes.txt /tmp/', 'cp ./notes.txt /tmp/', 'cp notes.txt /tmp/notes.txt'], goal: { output: 'none' }, pattern: 'cp <file> <dest>', explain: 'A copy in /tmp, just in case.' }),
-          ch({ id: 'boss-combo', tier: 4, prompt: 'Go into archive and list it, in one line', answers: ['cd archive && ls', 'cd archive; ls', 'cd archive/ && ls -l', 'cd ~/archive && ls -a'], goal: { output: 'list' }, pattern: '<command> && <command>', explain: '&& runs the second command only if the first succeeded (exit 0). That is World 2\'s big idea.' }),
+          ch({ id: 'boss-combo', tier: 4, prompt: 'Go into archive and list it, in one line', answers: ['cd archive && ls', 'cd archive; ls', 'cd archive/ && ls -l', 'cd ~/archive && ls -a'], goal: { output: 'list' }, pattern: '<command> && <command>', explain: '&& runs the second command only if the first succeeded (exit 0). Next, in Pipe Works: | hands one command\'s output to the next.' }),
         ],
       ],
     },
   ],
 };
 
-export const WORLD1 = { id: 'w1', name: 'Shell Street', levels: [LEVEL1, LEVEL2, LEVEL3, BOSS] };
-
-/** Seconds on the clock for one round. */
-export function roundSeconds(level: Level, commands: number, easy: boolean): number {
-  const base = Math.max(TIMER.floor, level.seconds) * commands;
-  return Math.round((easy ? base * EASY_FACTOR : base) * 10) / 10;
-}
-
-/** Practice room list: every challenge with its level, enemy and position. */
-export function allChallenges(): { level: Level; enemy: number; round: number; index: number; c: Challenge }[] {
-  const out: { level: Level; enemy: number; round: number; index: number; c: Challenge }[] = [];
-  for (const level of WORLD1.levels) level.enemies.forEach((e, ei) => e.rounds.forEach((r, ri) => r.forEach((c, ci) => out.push({ level, enemy: ei, round: ri, index: ci, c }))));
-  return out;
-}
+export const WORLD1: WorldDef = {
+  n: 1, id: 'w1', name: 'Shell Street', skill: 'files and folders: pwd, ls, cd, cat, cp, mv, mkdir, rm',
+  tagline: 'Find your way around files and folders.',
+  levels: [LEVEL1, LEVEL2, LEVEL3, BOSS], man: MAN,
+  clear: { title: '0. Shell Street is tidy.', text: 'The Runaway Log Blob is archived. You used ls, cd, pwd, cat, cp, mv, mkdir and rm, and chained two commands with &&.' },
+  free: { hint: 'Try anything: `ls -la`, `cd docs`, `cat notes.txt`, `mkdir`, `cp`, `mv`, `rm`…', note: 'A fresh copy of Shell Street\'s files. Pick a challenge on the left any time.' },
+};

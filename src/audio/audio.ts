@@ -12,6 +12,14 @@ const THEMES: Record<string, WorldTheme> = {
     scale: [65, 67, 69, 72, 74, 77, 79, 81],
     bassOct: -24,
   },
+  /** Pipe Works: D dorian, a little quicker, a clockwork pluck. */
+  w2: { bpm: 84, chords: [[50, 53, 57, 60], [55, 59, 62, 65], [57, 60, 64, 67], [48, 52, 55, 59]], scale: [62, 64, 65, 67, 69, 71, 72, 74], bassOct: -24 },
+  /** Permission Peak: airy A minor, slow, high bells. */
+  w3: { bpm: 70, chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 64]], scale: [69, 72, 74, 76, 79, 81, 84, 86], bassOct: -24 },
+  /** Seeker's Woods: E minor, hushed and curious. */
+  w4: { bpm: 66, chords: [[52, 55, 59, 62], [48, 52, 55, 59], [57, 60, 64, 67], [47, 50, 54, 57]], scale: [64, 66, 67, 71, 72, 74, 76, 79], bassOct: -24 },
+  /** Service Harbor: breezy G major. */
+  w5: { bpm: 90, chords: [[55, 59, 62, 66], [52, 55, 59, 62], [48, 52, 55, 59], [50, 54, 57, 62]], scale: [67, 69, 71, 74, 76, 79, 81, 83], bassOct: -24 },
 };
 
 export class Audio {
@@ -51,6 +59,14 @@ export class Audio {
     this.setVolumes(this.musicVol, this.soundVol);
     this.nextBeat = ctx.currentTime + 0.1;
     window.setInterval(() => this.schedule(), 60);
+  }
+
+  /** Switch to another world's music (takes effect from the next beat). */
+  setWorld(id: string) {
+    const th = THEMES[id];
+    if (!th || th === this.theme) return;
+    this.theme = th;
+    if (this.ctx) this.delay.delayTime.setTargetAtTime((60 / th.bpm) * 0.75, this.ctx.currentTime, 0.3);
   }
 
   get running() { return !!this.ctx && this.ctx.state === 'running'; }

@@ -13,7 +13,7 @@ const SHOTS = path.join(ROOT, 'shots');
 
 async function launch() {
   if (!fs.existsSync(GAME)) throw new Error('command-quest.html missing: run npm run build first');
-  return chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--autoplay-policy=no-user-gesture-required'] });
+  return chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-gpu-vsync', '--autoplay-policy=no-user-gesture-required'] });
 }
 
 /** A page with the game loaded; `mode` is stored before the first script runs. */

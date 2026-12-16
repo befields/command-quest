@@ -5,7 +5,7 @@ import { Shell } from '../shell/shell.ts';
 import { judge, tokenHit, type Verdict } from '../shell/judge.ts';
 import { roughTokens } from '../shell/parse.ts';
 import { isValidOption } from '../shell/options.ts';
-import { WORLD1, roundSeconds, type Challenge, type Level, type PowerKind } from './world1.ts';
+import { roundSeconds, type Challenge, type Level, type PowerKind, type WorldDef } from './types.ts';
 import { WORLDS } from './worlds.ts';
 import { officialLogo } from '../brand.ts';
 import type { World } from '../render/world.ts';
@@ -13,6 +13,7 @@ import type { Audio } from '../audio/audio.ts';
 import { Terminal } from '../ui/terminal.ts';
 import { h, clear, rich } from '../ui/dom.ts';
 import type { Settings, Progress } from '../store.ts';
+import { worldOpen } from '../store.ts';
 
 export type Phase = 'idle' | 'intro' | 'walk' | 'spawn' | 'combat' | 'between' | 'kill' | 'dead' | 'done' | 'world';
 type Inv = Record<PowerKind, number>;
@@ -30,13 +31,16 @@ export interface GameHooks {
   saveProgress: (p: Progress) => void;
   toTitle: () => void;
   openPause: () => void;
+  /** switch the island, music and title to another world */
+  setWorld: (i: number) => void;
   fast: boolean;
 }
 
 export class Game {
   phase: Phase = 'idle';
+  worldIdx = 0;
   levelIdx = 0;
-  level: Level = WORLD1.levels[0];
+  level: Level = WORLDS[0].levels[0];
   shell!: Shell;
   enemyIdx = 0;
   roundIdx = 0;
@@ -80,6 +84,7 @@ export class Game {
   }
 
   get easy() { return this.hooks.settings().mode === 'easy'; }
+  get wdef(): WorldDef { return WORLDS[this.worldIdx]; }
   get enemy() { return this.level.enemies[this.enemyIdx]; }
   get round(): Challenge[] { return this.enemy.rounds[this.roundIdx]; }
   get challenge(): Challenge { return this.round[this.chIdx]; }
@@ -87,12 +92,14 @@ export class Game {
   private cancelTimers() { for (const t of this.timers) clearTimeout(t); this.timers = []; }
 
   // ------------------------------------------------------------------ levels
-  startLevel(i: number, opts: { fresh?: boolean; retry?: boolean } = {}) {
+  /** Start level i of world w (the world stays the same when w is left out). */
+  startLevel(i: number, opts: { fresh?: boolean; retry?: boolean; world?: number } = {}) {
+    if (opts.world !== undefined && opts.world !== this.worldIdx) { this.worldIdx = opts.world; this.hooks.setWorld(opts.world); }
     this.cancelTimers();
     this.closeLayer();
     if (opts.fresh) { this.carried = { ...EMPTY_INV }; this.misses = 0; this.deaths = 0; }
-    this.levelIdx = i; this.level = WORLD1.levels[i];
-    this.shell = Shell.fromSpec(this.level.fs, this.level.cwd);
+    this.levelIdx = i; this.level = this.wdef.levels[i];
+    this.shell = Shell.fromSpec(this.level.fs, this.level.cwd, this.level.system);
     this.enemyIdx = 0; this.roundIdx = 0; this.chIdx = 0;
     this.inv = { ...this.carried };
     this.world.removeEnemy(); this.world.fx.clear();
@@ -109,7 +116,7 @@ export class Game {
     this.phase = 'intro';
     const L = this.level;
     const card = h('div', { class: 'card panel intro' },
-      h('div', { class: 'kicker' }, `World 1 · ${WORLD1.name} · ${L.boss ? 'Boss' : `Level ${i + 1}`}`),
+      h('div', { class: 'kicker' }, `World ${this.wdef.n} · ${this.wdef.name} · ${L.boss ? 'Boss' : `Level ${i + 1}`}`),
       h('h2', {}, L.name), h('p', { class: 'muted' }, L.subtitle),
       h('p', {}, opts.retry ? 'Back at the start of the level. You have got this.' : `${L.enemies.length === 1 ? 'One enemy' : `${L.enemies.length} enemies`} · ${roundSeconds(L, 1, this.easy)} s per command${this.easy ? ' (Easy)' : ' (Expert)'}`),
       h('div', { class: 'row', style: 'justify-content:center;margin-top:0.8em' }, h('button', { class: 'btn primary', onclick: () => this.go() }, 'Go ', h('span', { class: 'kbd' }, 'Enter'))));
@@ -151,7 +158,7 @@ export class Game {
 
   private startRound() {
     this.chIdx = 0;
-    this.timeTotal = roundSeconds(this.level, this.round.length, this.easy);
+    this.timeTotal = roundSeconds(this.level, this.round, this.easy);
     this.timeLeft = this.timeTotal;
     this.lastTick = 99;
     this.showChallenge();
@@ -161,7 +168,7 @@ export class Game {
     const c = this.challenge;
     const step = this.round.length > 1 ? `Command ${this.chIdx + 1} of ${this.round.length}${this.enemy.rounds.length > 1 ? ` · Round ${this.roundIdx + 1} of ${this.enemy.rounds.length}` : ''}` : `Enemy ${this.enemyIdx + 1} of ${this.level.enemies.length}`;
     this.term.setChallenge(c, this.enemy.name, this.enemy.blurb, step, this.easy);
-    this.term.setPs1(this.shell.promptPath());
+    this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
     this.term.setTime(this.timeLeft, this.timeTotal);
     this.hitTokens.clear();
     this.renderHud();
@@ -217,7 +224,7 @@ export class Game {
     if (v.win) {
       this.checkTokens(`${line} `, true);
       this.shell = v.expected;
-      this.term.setPs1(this.shell.promptPath());
+      this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
       this.term.set('');
       this.audio.play('hit');
       const lastOfRound = this.chIdx === this.round.length - 1;
@@ -307,15 +314,17 @@ export class Game {
     const secs = (performance.now() - this.levelStart) / 1000;
     const p = this.hooks.progress();
     const mode = this.hooks.settings().mode;
-    p.unlocked[mode] = Math.max(p.unlocked[mode], Math.min(3, this.levelIdx + 1));
+    const wp = p.worlds[this.wdef.id];
+    const lastIdx = this.wdef.levels.length - 1;
+    wp.unlocked[mode] = Math.max(wp.unlocked[mode], Math.min(lastIdx, this.levelIdx + 1));
     const key = `${this.level.id}:${mode}`;
     const best = p.best[key];
     if (!best || secs < best) p.best[key] = Math.round(secs * 10) / 10;
-    const last = this.levelIdx === WORLD1.levels.length - 1;
-    if (last) p.worldDone[mode] = true;
+    const last = this.levelIdx === lastIdx;
+    if (last) wp.done[mode] = true;
     this.hooks.saveProgress(p);
     if (last) { this.worldDone(secs); return; }
-    const next = WORLD1.levels[this.levelIdx + 1];
+    const next = this.wdef.levels[this.levelIdx + 1];
     const card = h('div', { class: 'card panel', role: 'dialog', 'aria-labelledby': 'ez-done-h' },
       h('h2', { id: 'ez-done-h' }, `${this.level.name}: clear`),
       h('div', { class: 'stats' }, h('div', {}, h('b', {}, `${secs.toFixed(1)} s`), 'time'), h('div', {}, h('b', {}, String(this.misses)), 'misses so far'), h('div', {}, h('b', {}, this.easy ? 'Easy' : 'Expert'), 'mode')),
@@ -328,17 +337,25 @@ export class Game {
   private worldDone(secs: number) {
     this.phase = 'world';
     this.world.setMode('walk');
+    const W = this.wdef;
+    const next = WORLDS[this.worldIdx + 1];
+    const mode = this.hooks.settings().mode;
+    const allDone = WORLDS.every((w) => this.hooks.progress().worlds[w.id]?.done[mode]);
+    const nextOpen = next && worldOpen(this.hooks.progress(), this.worldIdx + 1, mode);
     const card = h('div', { class: 'card panel', role: 'dialog', 'aria-labelledby': 'ez-world-h' },
       officialLogo('rhlogo-card'),
       h('div', { class: 'kicker mono', style: 'color:var(--accent);font-weight:750' }, '$ echo $?'),
-      h('h2', { id: 'ez-world-h' }, '0. Shell Street is tidy.'),
-      h('p', {}, 'The Runaway Log Blob is archived. You used ls, cd, pwd, cat, cp, mv, mkdir and rm, and chained two commands with &&.'),
+      h('h2', { id: 'ez-world-h' }, W.clear.title),
+      h('p', {}, W.clear.text),
       h('div', { class: 'stats' }, h('div', {}, h('b', {}, `${secs.toFixed(1)} s`), 'boss time'), h('div', {}, h('b', {}, String(this.misses)), 'misses'), h('div', {}, h('b', {}, String(this.deaths)), 'restarts')),
-      h('p', { class: 'muted' }, this.easy ? 'Ready for more? Try Expert mode: shorter timers, no syntax hints.' : 'Expert clear. Respect.'),
-      h('p', { class: 'muted' }, `Coming next: World ${WORLDS[1].n}, ${WORLDS[1].name} (${WORLDS[1].skill}).`),
-      h('div', { class: 'row' }, h('button', { class: 'btn primary', id: 'ez-title', onclick: () => this.hooks.toTitle() }, 'Back to the title ', h('span', { class: 'kbd' }, 'Enter'))));
+      next
+        ? h('p', {}, h('b', {}, `World ${next.n} is open: ${next.name}. `), `${next.tagline} (${next.skill})`)
+        : h('p', {}, h('b', {}, allDone ? `All ${WORLDS.length} worlds clear in ${this.easy ? 'Easy' : 'Expert'}. ` : 'That was the last world. '), allDone ? (this.easy ? 'You know your way around a Linux shell. Ready for Expert mode? Shorter timers, no syntax hints.' : 'Expert, every world. You are the Operator.') : 'Go back for any world you skipped from the title screen.'),
+      h('div', { class: 'row' },
+        nextOpen ? h('button', { class: 'btn primary', id: 'ez-nextworld', onclick: () => this.startLevel(0, { fresh: true, world: this.worldIdx + 1 }) }, `On to ${next.name} `, h('span', { class: 'kbd' }, 'Enter')) : null,
+        h('button', { class: nextOpen ? 'btn' : 'btn primary', id: 'ez-title', onclick: () => this.hooks.toTitle() }, 'Back to the title ', nextOpen ? null : h('span', { class: 'kbd' }, 'Enter'))));
     this.showLayer(card, false);
-    (card.querySelector('#ez-title') as HTMLButtonElement | null)?.focus();
+    ((card.querySelector('#ez-nextworld') ?? card.querySelector('#ez-title')) as HTMLButtonElement | null)?.focus();
   }
 
   // ------------------------------------------------------------------ power-ups
@@ -392,7 +409,12 @@ export class Game {
       if (this.phase === 'intro') { e.preventDefault(); this.go(); return true; }
       if (this.phase === 'dead' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.retry(); return true; }
       if (this.phase === 'done' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.startLevel(this.levelIdx + 1); return true; }
-      if (this.phase === 'world' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.hooks.toTitle(); return true; }
+      if (this.phase === 'world' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        const nx = this.worldIdx + 1;
+        if (nx < WORLDS.length && worldOpen(this.hooks.progress(), nx, this.hooks.settings().mode)) this.startLevel(0, { fresh: true, world: nx }); else this.hooks.toTitle();
+        return true;
+      }
     }
     if (this.phase === 'combat' && document.activeElement !== this.term.input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) this.term.focus();
     return false;
