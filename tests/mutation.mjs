@@ -38,7 +38,10 @@ function runTests(dir) {
   const r = spawnSync(process.execPath, ['--test', ...TESTS], { cwd: dir, encoding: 'utf8' });
   // node 22 prints "# pass N", newer versions "ℹ pass N"
   const pass = /(?:#|ℹ) pass (\d+)/.exec(r.stdout)?.[1], fail = /(?:#|ℹ) fail (\d+)/.exec(r.stdout)?.[1];
-  return { ok: r.status === 0, pass, fail };
+  // the failing tests, for the log: the spec reporter's summary, or TAP's "not ok" lines
+  const out = r.stdout + r.stderr, at = out.indexOf('failing tests:');
+  const why = at >= 0 ? out.slice(at) : out.split('\n').filter((l) => /^\s*not ok /.test(l)).join('\n');
+  return { ok: r.status === 0, pass, fail, why };
 }
 function scratch() {
   const dir = mkdtempSync(path.join(base, 'mutation-'));
@@ -55,7 +58,7 @@ let survived = 0;
 const clean = scratch();
 const c = runTests(clean); rmSync(clean, { recursive: true, force: true });
 console.log(`${c.ok ? 'ok  ' : 'FAIL'} unmutated code passes (${c.pass} passed, ${c.fail} failed)`);
-if (!c.ok) process.exit(1);
+if (!c.ok) { console.log(c.why); process.exit(1); }
 for (const [name, file, from, to] of MUTANTS) {
   if (only && !name.includes(only)) continue;
   const dir = scratch();
