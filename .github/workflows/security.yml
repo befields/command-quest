@@ -92,6 +92,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build the game (the built page is not committed)
+        run: |
+          npm ci
+          npm run build:fast
       - name: Serve the game
         run: |
           python3 -m http.server 8080 --bind 127.0.0.1 >/tmp/http.log 2>&1 &

@@ -2,11 +2,12 @@
 // answer for every enemy with real key presses, and checks every enemy falls, every level and the
 // boss are played and the world-clear card shows. A screenshot of each enemy goes to shots/.
 // Usage: node tests/worlds-test.cjs [--worlds 2,3] [--mode easy|expert] [--file other.html] [--theme light|dark]
+// EZ_WORLDS=2,3 does the same as --worlds, also through run-all (CI splits the worlds groups this way).
 const path = require('path');
 const { launch, open, phase, shot, check, done } = require('./lib.cjs');
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
-const WORLDS = arg('worlds', '2,3,4,5').split(',').map(Number);
+const WORLDS = arg('worlds', process.env.EZ_WORLDS || '2,3,4,5').split(',').map(Number);
 const MODE = arg('mode', 'easy');
 const FILE = arg('file', undefined);
 const THEME = arg('theme', 'light');

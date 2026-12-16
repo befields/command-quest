@@ -24,7 +24,9 @@ const { ROOT, GAME, GAME_OPEN, launch, open, phase, check, done } = require('./l
   // the guard: a scratch copy of the build with each network API added must fail postbuild
   const dist = path.join(ROOT, 'dist', 'index.html');
   if (fs.existsSync(dist)) {
-    const scratch = fs.mkdtempSync(path.join(os.homedir(), '.cache', 'command-quest-build', 'guard-'));
+    const base = path.join(os.homedir(), '.cache', 'command-quest-build');
+    fs.mkdirSync(base, { recursive: true }); // a fresh machine has no such folder yet
+    const scratch = fs.mkdtempSync(path.join(base, 'guard-'));
     try {
       for (const w of ['fetch("x")', 'new XMLHttpRequest()', 'new WebSocket("x")', 'navigator.sendBeacon("x")', 'new EventSource("x")']) {
         const bad = path.join(scratch, 'bad.html');

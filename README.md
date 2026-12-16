@@ -189,7 +189,7 @@ node tests/run-all.cjs unit mutation offline   # some groups
 
 Set `CHROME_PATH` to run the browser checks in an installed Chrome instead of Playwright's Chromium.
 
-CI runs every group on every pull request and every push to main: the build (with the unit tests) plus a check that the committed HTML files match it, the unit and mutation tests against the runner's real bash and GNU tools, and each browser group as its own job in headless Chrome. CodeQL, a gitleaks secret scan, `npm audit`, an OWASP ZAP scan of the built game and a dependency review run alongside.
+CI runs every group on every pull request and every push to main: the build (with the unit tests), the unit and mutation tests against the runner's real bash and GNU tools, and each browser group as its own job in headless Chrome. CodeQL, a gitleaks secret scan, `npm audit`, an OWASP ZAP scan of the built game and a dependency review run alongside.
 
 Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=light|dark`, `#q=low`.
 
