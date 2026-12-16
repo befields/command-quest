@@ -1,0 +1,65 @@
+# Exit 0
+
+A typing adventure on the command line, in one offline HTML file.
+
+The Operator, a big-headed toy hero in a red fedora, walks Shell Street, a cozy diorama town of stacked folder-houses. Enemies step out, and you have a few seconds to type a command into the terminal at the bottom of the screen. Each good word throws a glowing hit; `Enter` runs the command. If it does the job, the enemy pops. A wrong command or a timeout sends you back to the start of the level, never the start of the game.
+
+Commands are judged by running them in a small simulated Linux (files, hidden files, folders, a working directory), not by matching text. So `ls -a`, `ls -la` and `ls --all` all show hidden files, and `cp notes.txt /tmp` equals `cp ./notes.txt /tmp/`.
+
+Private learning game. Not for the Presentation Hub.
+
+## World 1: Shell Street
+
+`ls`, `cd`, `pwd`, `cat`, `cp`, `mv`, `mkdir`, `rm` (and `rmdir`). Three levels and a boss:
+
+| Level | Timer (Expert / Easy) | Prompts |
+| --- | --- | --- |
+| Front Door | 8 s / 14 s | "Type: `pwd`", then "bash: list files" |
+| Folder Row | 6.7 s / 11.7 s | bash requests, then goals ("show every file here, hidden ones too, in long format") |
+| Archive Alley | 5.3 s / 9.3 s | goals: rename, move, copy a folder, remove |
+| The Runaway Log Blob (boss) | 4 s per command, 2 or 3 commands on one clock | goals and a first `&&` combination |
+
+- **Easy** (the default): the timer is 1.75 times longer and the syntax pattern shows faintly behind your typing (`cp <file> <dest>`).
+- **Expert**: the short timer, no hints. The mode is kept in `localStorage`.
+- **Power-ups** on the path: coffee (+3 s, `Alt+C`), Tab completion (`Tab` finishes the command name), man page (`Alt+M` shows the syntax pattern), sudo shield (absorbs one miss by itself).
+- After a kill, one line explains the command. After a death, you see why, what your command printed, the accepted answers and the man page line.
+- **Practice room**: every challenge with no timer, plus a free shell.
+- **Settings**: mode, Low graphics (turns off the tilt-shift blur, shadows and bloom), theme (light is a late afternoon, dark is dusk), music and sound volume.
+- Music and sound are made at run time with Web Audio; no audio files.
+
+## Build and test
+
+Node.js 22 or later, and Google Chrome or Playwright's Chromium for the browser checks.
+
+```bash
+npm ci
+npm run build        # unit tests, typecheck, Vite, then tools/postbuild.mjs → exit-zero.html
+npm test             # every group, two at a time
+node tests/run-all.cjs unit mutation offline   # some groups
+```
+
+| Group | What it checks |
+| --- | --- |
+| `unit` | the simulated shell (`tests/shell.test.ts`), the judge (`tests/judge.test.ts`), every World 1 answer (`tests/content.test.ts`), and 85 command lines compared with real bash and coreutils (`tests/real-shell.test.ts`) |
+| `mutation` | breaks the shell or the judge 15 ways in a scratch copy; the unit tests must catch every one (`tests/mutation.mjs`) |
+| `offline` | strict CSP, no network APIs or web URLs in the file, the build guard fails on each network API, zero network requests in a session (`tests/offline-test.cjs`) |
+| `play-easy`, `play-expert` | a Playwright walk-through of every level and the boss, then deaths, timeouts, power-ups, pause, Practice and settings (`tests/play-test.cjs`) |
+| `sizes-light`, `sizes-dark` | 390×844 to 2560×1440, full graphics: layout, text size, touch targets, screenshots in `shots/` (`tests/sizes-test.cjs`) |
+
+Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=light|dark`, `#q=low`.
+
+## Install (Linux)
+
+```bash
+tools/install-linux.sh
+```
+
+Copies `exit-zero.html` to `~/Games/ExitZero` and adds Exit 0 to the app launcher.
+
+## How it is made
+
+- TypeScript, Three.js, Vite and `vite-plugin-singlefile`, the same pipeline as Signed & Sealed.
+- Every model (the Operator, 19 enemies, the folder-houses, props) is built in code from rounded primitives. All characters and art are original.
+- `tools/postbuild.mjs` adds a hash-based Content Security Policy (`default-src 'none'`, `connect-src 'none'`) and fails the build if `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource` appear, or any web URL other than a W3C namespace.
+- Text reaches the page only through `textContent`.
+- `docs/facts.md` lists every accepted command form with links to the man pages and manuals it was checked against.

@@ -56,7 +56,7 @@ export const TIMER = { start: 8, floor: 4 };
 
 export const MAN: Record<string, string> = {
   ls: 'ls - list directory contents',
-  cd: 'cd - change the shell working directory',
+  cd: 'cd (bash builtin, from help cd) - Change the shell working directory.',
   pwd: 'pwd - print name of current/working directory',
   cat: 'cat - concatenate files and print on the standard output',
   cp: 'cp - copy files and directories',

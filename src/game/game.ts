@@ -112,7 +112,8 @@ export class Game {
       h('p', {}, opts.retry ? 'Back at the start of the level. You have got this.' : `${L.enemies.length === 1 ? 'One enemy' : `${L.enemies.length} enemies`} · ${roundSeconds(L, 1, this.easy)} s per command${this.easy ? ' (Easy)' : ' (Expert)'}`),
       h('div', { class: 'row', style: 'justify-content:center;margin-top:0.8em' }, h('button', { class: 'btn primary', onclick: () => this.go() }, 'Go ', h('span', { class: 'kbd' }, 'Enter'))));
     this.showLayer(card, true);
-    this.later(opts.retry ? 1400 : 2600, () => { if (this.phase === 'intro') this.go(); });
+    // the card moves on by itself after a moment (in #fast=1 test runs it waits for Enter, so checks never race it)
+    if (!this.hooks.fast) this.later(opts.retry ? 1400 : 2600, () => { if (this.phase === 'intro') this.go(); });
   }
 
   private go() {

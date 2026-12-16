@@ -153,6 +153,7 @@ window.__ez = {
   get inv() { return { ...game.inv }; },
   get mode() { return settings.mode; },
   get quality() { return stage.quality; },
+  get settled() { return world.settled && !!document.querySelector('.combat.up') && getComputedStyle(document.querySelector('.combat')!).transform === 'matrix(1, 0, 0, 1, 0, 0)'; },
   get theme() { return document.documentElement.dataset.theme; },
   get cwd() { return game.shell?.cwd; },
   get toast() { return game.toastText; },

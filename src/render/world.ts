@@ -13,7 +13,7 @@ type CamMode = 'title' | 'walk' | 'combat' | 'practice';
 
 const SKY = {
   light: { bg: '#f7dcc0', fog: '#f4d6b8', hemiSky: '#fff0d6', hemiGround: '#87a364', hemi: 1.05, sun: '#ffd49a', sunI: 2.5, sunPos: [-22, 26, 16], win: 0, lamp: 0.35 },
-  dark: { bg: '#2a2445', fog: '#2c2648', hemiSky: '#8f86d6', hemiGround: '#3c3352', hemi: 0.62, sun: '#ff9c66', sunI: 1.55, sunPos: [-28, 14, 12], win: 2.2, lamp: 2.6 },
+  dark: { bg: '#2a2445', fog: '#2c2648', hemiSky: '#8f86d6', hemiGround: '#3c3352', hemi: 0.62, sun: '#ff9c66', sunI: 1.55, sunPos: [-28, 14, 12], win: 1.1, lamp: 1.5 },
 };
 
 export class World implements View {
@@ -46,6 +46,8 @@ export class World implements View {
   private shift = 0;
   private shiftTarget = 0;
   reducedMotion = false;
+  /** true once the camera has arrived where it is heading (tests wait for this before screenshots) */
+  settled = false;
   private shakeT = 0;
 
   private stage: Stage;
@@ -190,7 +192,7 @@ export class World implements View {
       const dist = (6.6 + sep * 0.9) * portrait * (this.enemy.height > 1.3 ? 1.25 : 1);
       const dir = new THREE.Vector3().subVectors(ep, hp).setY(0).normalize();
       const side = this.combatSide(look, dir);
-      const off = side.clone().multiplyScalar(0.9).addScaledVector(dir, 0.12).setY(0.72).normalize();
+      const off = side.clone().multiplyScalar(0.9).addScaledVector(dir, 0.32).setY(0.72).normalize();
       return { pos: look.clone().add(off.multiplyScalar(dist * 1.3)), look };
     }
     const look = hp.clone(); look.y += 0.6;
@@ -304,6 +306,7 @@ export class World implements View {
     const k = this.mode === 'title' || this.mode === 'practice' ? 2 : 3.2;
     this.camPos.x = damp(this.camPos.x, d.pos.x, k, dt || 0.016); this.camPos.y = damp(this.camPos.y, d.pos.y, k, dt || 0.016); this.camPos.z = damp(this.camPos.z, d.pos.z, k, dt || 0.016);
     this.camLook.x = damp(this.camLook.x, d.look.x, k * 1.3, dt || 0.016); this.camLook.y = damp(this.camLook.y, d.look.y, k * 1.3, dt || 0.016); this.camLook.z = damp(this.camLook.z, d.look.z, k * 1.3, dt || 0.016);
+    this.settled = this.camPos.distanceTo(d.pos) < 0.08 && this.camLook.distanceTo(d.look) < 0.05 && Math.abs(this.shift - this.shiftTarget) < 0.003;
     this.camera.position.copy(this.camPos);
     if (this.shakeT > 0 && !this.reducedMotion) { this.shakeT = Math.max(0, this.shakeT - dt); this.camera.position.x += Math.sin(t * 90) * this.shakeT * 0.25; }
     this.camera.lookAt(this.camLook);

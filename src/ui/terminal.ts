@@ -45,12 +45,13 @@ export class Terminal {
 
   setPs1(path: string) { clear(this.ps1); this.ps1.append(h('span', { class: 'host' }, 'op@shell-street'), `:${path}$`); }
 
-  setChallenge(c: Challenge, foe: string, blurb: string, step: string, ghost: boolean) {
+  setChallenge(c: Challenge, foe: string, blurb: string, step: string, ghost: boolean, freeText?: string) {
     clear(this.foe); this.foe.append(foe, h('small', {}, blurb));
-    this.tier.textContent = `Tier ${c.tier} · ${TIER_LABEL[c.tier]}`;
+    this.tier.textContent = freeText ? 'Sandbox' : `Tier ${c.tier} · ${TIER_LABEL[c.tier]}`;
     this.step.textContent = step;
     clear(this.prompt);
-    if (c.tier === 1) { this.prompt.append('Type: ', h('code', {}, c.prompt.replace(/^Type:\s*/, ''))); }
+    if (freeText) this.prompt.append(rich(freeText));
+    else if (c.tier === 1) { this.prompt.append('Type: ', h('code', {}, c.prompt.replace(/^Type:\s*/, ''))); }
     else if (c.tier === 2) { this.prompt.append(h('span', { class: 'bash' }, 'bash: '), c.prompt.replace(/^bash:\s*/, '')); }
     else this.prompt.append(rich(c.prompt));
     this.pattern = c.pattern; this.ghostOn = ghost;

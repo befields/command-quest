@@ -143,7 +143,7 @@ export class Practice {
     if (i < 0) {
       this.shell = Shell.fromSpec(WORLD1.levels[0].fs, WORLD1.levels[0].cwd);
       this.title.textContent = 'Free shell';
-      this.term.setChallenge({ id: 'free', tier: 1, prompt: 'Try anything: ls -la, cd docs, cat notes.txt, mkdir, cp, mv, rm…', answers: ['true'], goal: { output: 'none' }, pattern: '', explain: '', man: [], commands: [] }, 'Sandbox', 'Nothing here can hurt you.', 'No timer', false);
+      this.term.setChallenge({ id: 'free', tier: 1, prompt: '', answers: ['true'], goal: { output: 'none' }, pattern: '', explain: '', man: [], commands: [] }, 'Free shell', 'Nothing here can hurt you.', 'No timer', false, 'Try anything: `ls -la`, `cd docs`, `cat notes.txt`, `mkdir`, `cp`, `mv`, `rm`…');
       this.note.textContent = 'A fresh copy of Shell Street\'s files. Pick a challenge on the left any time.';
     } else {
       const it = this.items[i];
