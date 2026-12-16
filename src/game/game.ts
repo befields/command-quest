@@ -144,7 +144,7 @@ export class Game {
     this.roundIdx = 0;
     this.startRound();
     this.combat.classList.add('up');
-    this.later(60, () => this.term.focus());
+    this.later(60, () => { if (this.phase === 'combat') this.term.focus(); });
   }
 
   private startRound() {
@@ -194,7 +194,13 @@ export class Game {
 
   private onKey(e: KeyboardEvent) {
     // Esc, Alt+C and Alt+M are handled once, by the window listener (onGlobalKey)
-    if (this.phase !== 'combat' || this.paused) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); } return; }
+    if (this.phase !== 'combat' || this.paused) {
+      // Outside a fight the terminal does nothing with Enter or Tab. A fresh Enter goes on to the
+      // window listener (Retry, Next level) in case focus was left here; a held-down repeat does not.
+      if (e.key === 'Tab' || e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Tab' || (e.key === 'Enter' && e.repeat)) e.stopPropagation();
+      return;
+    }
     if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); this.useTab(); return; }
     // stopPropagation: the same Enter must not reach the window listener (it would press Retry on the death card)
     if (e.key === 'Enter' && !e.altKey) { e.preventDefault(); e.stopPropagation(); this.submit(this.term.value); }
@@ -224,7 +230,7 @@ export class Game {
         this.phase = 'between';
         this.world.cast('finish', () => this.audio.play('finish'));
         this.toast(h('span', {}, h('b', {}, `✓ Round ${this.roundIdx + 1} cleared. `), rich(c.explain)), 2400);
-        this.later(1100, () => { this.phase = 'combat'; this.roundIdx++; this.startRound(); this.term.focus(); });
+        this.later(1100, () => { if (this.phase !== 'between') return; this.phase = 'combat'; this.roundIdx++; this.startRound(); this.term.focus(); });
         return;
       }
       this.phase = 'kill';

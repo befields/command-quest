@@ -75,8 +75,13 @@ async function typeAndRun(page, text) {
   check(layer.includes('man: mkdir - make directories'), 'death shows the man page line');
   check(/unexpected \/home\/op\/extra/.test(layer), 'death explains why ("unexpected /home/op/extra")');
   await shot(page, `play-${MODE}-death`);
+  // regression (a race seen under load): a late "focus the terminal" timer must not take focus off
+  // Retry, and Enter must still retry even if focus is left in the terminal
+  await page.waitForTimeout(400);
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'ez-retry', 'death card keeps focus on Retry');
+  await page.focus('#ez-input');
   await page.keyboard.press('Enter');
-  await phase(page, 'intro');
+  await phase(page, 'intro', 15000);
   check(await page.evaluate(() => [window.__ez.level, window.__ez.enemy, window.__ez.cwd]).then((a) => a[0] === 1 && a[1] === 0 && a[2] === '/home/op'), 'restart is at the start of the same level (not the start of the game), files reset');
 
   // ---------------------------------------------------------------- timeout

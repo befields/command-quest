@@ -59,7 +59,7 @@ Copies `exit-zero.html` to `~/Games/ExitZero` and adds Exit 0 to the app launche
 ## How it is made
 
 - TypeScript, Three.js, Vite and `vite-plugin-singlefile`, the same pipeline as Signed & Sealed.
-- Every model (the Operator, 19 enemies, the folder-houses, props) is built in code from rounded primitives. All characters and art are original.
+- The Operator is an original sculpted, textured and rigged toy figure (`assets/operator.glb`, about 2 MB, made with Magnific from an original concept, `assets/operator-concept.png`). It is posed by hand every frame in `src/render/actors.ts` (walk, idle, cast, fall), and `src/render/glb.ts` reads it from bytes already in the page, so nothing is fetched. The 19 enemies, the folder-houses and the props are built in code from rounded primitives. All characters and art are original.
 - `tools/postbuild.mjs` adds a hash-based Content Security Policy (`default-src 'none'`, `connect-src 'none'`) and fails the build if `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon` or `EventSource` appear, or any web URL other than a W3C namespace.
 - Text reaches the page only through `textContent`.
 - `docs/facts.md` lists every accepted command form with links to the man pages and manuals it was checked against.

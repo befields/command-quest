@@ -16,6 +16,14 @@ const SKY = {
   dark: { bg: '#2a2445', fog: '#2c2648', hemiSky: '#8f86d6', hemiGround: '#3c3352', hemi: 0.62, sun: '#ff9c66', sunI: 1.55, sunPos: [-28, 14, 12], win: 1.1, lamp: 1.5 },
 };
 
+/** A folder-house's corners reach this far past its footprint radius; its roof tops out at HOUSE_TOP. */
+const HOUSE_CORNER = 0.6, HOUSE_TOP = 4.9;
+/** Combat camera direction from the fight: from one side of the street, swung `toward` the enemy
+ *  (negative: toward the hero), from above. */
+function combatOffset(side: THREE.Vector3, dir: THREE.Vector3, toward: number): THREE.Vector3 {
+  return side.clone().multiplyScalar(0.9).addScaledVector(dir, toward).setY(0.72).normalize();
+}
+
 export class World implements View {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.5, 240);
@@ -191,8 +199,7 @@ export class World implements View {
       const sep = hp.distanceTo(ep);
       const dist = (6.6 + sep * 0.9) * portrait * (this.enemy.height > 1.3 ? 1.25 : 1);
       const dir = new THREE.Vector3().subVectors(ep, hp).setY(0).normalize();
-      const side = this.combatSide(look, dir);
-      const off = side.clone().multiplyScalar(0.9).addScaledVector(dir, 0.32).setY(0.72).normalize();
+      const off = this.combatView(look, dir, dist * 1.3, hp, ep).clone();
       return { pos: look.clone().add(off.multiplyScalar(dist * 1.3)), look };
     }
     const look = hp.clone(); look.y += 0.6;
@@ -200,25 +207,44 @@ export class World implements View {
     return { pos: look.clone().add(new THREE.Vector3(0, 0.86, 0.62).normalize().multiplyScalar(dist)), look };
   }
 
-  private sideCache: { key: string; side: THREE.Vector3 } | null = null;
-  /** The side of the street with no house between the camera and the fight (prefers the near side). */
-  private combatSide(look: THREE.Vector3, dir: THREE.Vector3): THREE.Vector3 {
+  private sideCache: { key: string; off: THREE.Vector3 } | null = null;
+  /** Which way the combat camera looks at the fight from: side-on from the near side of the street
+   *  when that view is clear of houses, else the first clear one of a few angles swung toward the
+   *  enemy (so the hero's face shows) or, last, toward the hero; else the least blocked. */
+  private combatView(look: THREE.Vector3, dir: THREE.Vector3, reach: number, hero: THREE.Vector3, foe: THREE.Vector3): THREE.Vector3 {
     const key = `${look.x.toFixed(1)},${look.z.toFixed(1)}`;
-    if (this.sideCache?.key === key) return this.sideCache.side;
+    if (this.sideCache?.key === key) return this.sideCache.off;
     const a = new THREE.Vector3(-dir.z, 0, dir.x);
-    const cands = a.z >= 0 ? [a, a.clone().negate()] : [a.clone().negate(), a];
-    const clearance = (s: THREE.Vector3) => {
+    const sides = a.z >= 0 ? [a, a.clone().negate()] : [a.clone().negate(), a];
+    // trace sight lines from the camera to the hero (feet, chest, hat) and the enemy against each
+    // house as a cylinder as wide as its corners and as tall as three floors and a roof; the
+    // clearance is how far the closest line stays outside any house while low enough to hit it
+    const targets = [hero.clone().setY(0.4), hero.clone().setY(1.3), hero.clone().setY(2.3), foe.clone().setY(0.6), foe.clone().setY(1.4)];
+    const clearance = (off: THREE.Vector3) => {
+      const cam = look.clone().addScaledVector(off, reach);
       let m = Infinity;
-      for (let k = 1.5; k <= 8; k += 0.75) {
-        const px = look.x + s.x * k, pz = look.z + s.z * k;
-        for (const hs of this.town.houses) m = Math.min(m, Math.hypot(hs.x - px, hs.z - pz) - hs.r);
+      for (const t of targets) {
+        const n = Math.ceil(cam.distanceTo(t) / 0.5);
+        for (let i = 1; i < n; i++) {
+          const f = i / n, py = t.y + (cam.y - t.y) * f;
+          if (py > HOUSE_TOP) break;
+          const px = t.x + (cam.x - t.x) * f, pz = t.z + (cam.z - t.z) * f;
+          for (const hs of this.town.houses) m = Math.min(m, Math.hypot(hs.x - px, hs.z - pz) - hs.r - HOUSE_CORNER);
+        }
       }
       return m;
     };
-    const c0 = clearance(cands[0]), c1 = clearance(cands[1]);
-    const side = c0 >= 1.2 || c0 >= c1 ? cands[0] : cands[1];
-    this.sideCache = { key, side };
-    return side;
+    let best: THREE.Vector3 | null = null, bestC = -Infinity;
+    for (const toward of [0.32, 0.9, 1.6, -0.5]) {
+      for (const s of sides) {
+        const off = combatOffset(s, dir, toward), c = clearance(off);
+        if (c >= 0.3) { best = off; bestC = Infinity; break; }
+        if (c > bestC) { best = off; bestC = c; }
+      }
+      if (bestC === Infinity) break;
+    }
+    this.sideCache = { key, off: best! };
+    return best!;
   }
 
   snapCamera() { const d = this.desiredCamera(0); this.camPos.copy(d.pos); this.camLook.copy(d.look); }

@@ -1,95 +1,155 @@
-// The hero, the enemies and the power-up props: original, rounded, toy-like, from primitives.
+// The hero (an original sculpted model), the enemies and the power-up props (rounded toys from primitives).
 import * as THREE from 'three';
-import { toy, ownToy, rbox, sphere, cyl, capsule, mesh, eyes, labelTexture } from './util.ts';
+import { toy, ownToy, rbox, sphere, cyl, capsule, mesh, eyes, labelTexture, damp } from './util.ts';
 import type { EnemyKind, PowerKind } from '../game/world1.ts';
+import { parseGlb, decodeBase64 } from './glb.ts';
+import operatorGlb from 'virtual:operator-glb';
 
 // ------------------------------------------------------------------ the Operator
+// An original sculpted, textured and rigged toy figure (assets/operator.glb), posed by hand
+// every frame: no baked animation clips, so the walk, idle, cast and fall stay ours to tune.
 export interface Hero {
   group: THREE.Group;
   /** 0 idle … 1 full walk cycle speed */
   walk: number;
+  /** The cursor the hero holds; projectiles start at its tip. */
+  tip: THREE.Object3D;
   cast(): void;
   fall(): void;
   reset(): void;
   update(t: number, dt: number): void;
 }
 
+const HERO_HEIGHT = 2.35; // world units, hat top to sole (the model is 1 unit tall)
+
+/** Rotation helpers in the model's own frame: +X forward, +Y up, Z across the shoulders. */
+const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
+const rot = (axis: THREE.Vector3, a: number, out = new THREE.Quaternion()) => out.setFromAxisAngle(axis, a);
+
+interface Joint { bone: THREE.Bone; rest: THREE.Quaternion; pw: THREE.Quaternion; pwInv: THREE.Quaternion }
+
 export function buildHero(): Hero {
   const group = new THREE.Group();
   const body = new THREE.Group(); group.add(body);
-  const skin = toy('#f3c9a5', 0.55);
-  const jacket = toy('#2f4a7a', 0.45);
-  const pants = toy('#3b3550', 0.6);
-  const shoe = toy('#2a2730', 0.4);
-  const red = toy('#e0332e', 0.38);
-  const band = toy('#2a1f24', 0.4);
-
-  // legs
-  const legs: THREE.Group[] = [];
-  for (const s of [-1, 1]) {
-    const leg = new THREE.Group(); leg.position.set(s * 0.14, 0.42, 0);
-    leg.add(mesh(capsule(0.1, 0.22), pants, 0, -0.17, 0));
-    const foot = mesh(rbox(0.2, 0.12, 0.3, 0.06), shoe, 0, -0.36, 0.04); leg.add(foot);
-    legs.push(leg); body.add(leg);
+  const glb = parseGlb(decodeBase64(operatorGlb));
+  const model = glb.root;
+  model.rotation.y = -Math.PI / 2; // the model looks down +X; the game's hero looks down +Z
+  model.scale.setScalar(HERO_HEIGHT);
+  body.add(model);
+  for (const m of glb.meshes) {
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    mat.roughness = 0.62; // a soft vinyl sheen instead of chalk
+    m.visible = false;
   }
-  // torso: a rounded jacket with a little terminal badge
-  const torso = mesh(capsule(0.27, 0.22), jacket, 0, 0.72, 0); torso.scale.set(1, 1, 0.82); body.add(torso);
-  const badge = mesh(rbox(0.2, 0.14, 0.04, 0.03), new THREE.MeshStandardMaterial({ map: labelTexture('>_', { bg: '#1b1f2a', fg: '#7dffb0', w: 96, h: 64 }), roughness: 0.3, emissive: new THREE.Color('#2a6a44'), emissiveIntensity: 0.4 }), 0.1, 0.8, 0.23, false);
-  body.add(badge);
-  // arms
-  const arms: THREE.Group[] = [];
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Group(); arm.position.set(s * 0.33, 0.9, 0);
-    arm.add(mesh(capsule(0.08, 0.2), jacket, 0, -0.16, 0));
-    arm.add(mesh(sphere(0.09, 12), skin, 0, -0.33, 0));
-    arm.rotation.z = s * 0.18;
-    arms.push(arm); body.add(arm);
+  const show = () => {
+    for (const m of glb.meshes) {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      // a faint glow from his own colours keeps him readable at dusk and under the combat dimming
+      if (mat.map) { mat.emissiveMap = mat.map; mat.emissive.setRGB(0.16, 0.16, 0.16); mat.needsUpdate = true; }
+      m.visible = true;
+    }
+  };
+  glb.ready.then(show, show);
+
+  // rest pose (T-pose) of every bone we drive, with its parent's rest rotation in the model frame
+  const joints = new Map<string, Joint>();
+  const want = {
+    spine0: 'tripo::Spine_0', spine1: 'tripo::Spine_1', neck: 'tripo::Head_0', head: 'tripo::Head_1',
+    // arm on the model's -Z side (the hero's left) and +Z side (the hero's right, the casting hand)
+    lUp: 'tripo::0_Right_Limb_0', lFore: 'tripo::0_Right_Limb_1', lHand: 'tripo::0_Right_Limb_2',
+    rUp: 'tripo::1_Left_Limb_0', rFore: 'tripo::1_Left_Limb_1', rHand: 'tripo::1_Left_Limb_2',
+    lThigh: 'tripo::0_Left_Limb_0', lShin: 'tripo::0_Left_Limb_1', lFoot: 'tripo::0_Left_Limb_2',
+    rThigh: 'tripo::1_Right_Limb_0', rShin: 'tripo::1_Right_Limb_1', rFoot: 'tripo::1_Right_Limb_2',
+  } as const;
+  type Name = keyof typeof want;
+  const saved = { r: model.rotation.y, s: model.scale.x };
+  model.rotation.y = 0; model.scale.setScalar(1); model.updateMatrixWorld(true);
+  for (const [k, name] of Object.entries(want)) {
+    const bone = glb.bones.get(name);
+    if (!bone) continue;
+    const pw = new THREE.Quaternion();
+    bone.parent!.getWorldQuaternion(pw);
+    joints.set(k, { bone, rest: bone.quaternion.clone(), pw, pwInv: pw.clone().invert() });
   }
-  // the big head
-  const head = new THREE.Group(); head.position.y = 1.42; body.add(head);
-  head.add(mesh(sphere(0.52, 32), skin, 0, 0, 0));
-  head.add(eyes(0.17, 0.085, -0.02, 0.47));
-  const cheeks = toy('#f3a39a', 0.6);
-  for (const s of [-1, 1]) { const c = mesh(sphere(0.07, 10), cheeks, s * 0.3, -0.14, 0.4, false); c.scale.z = 0.4; head.add(c); }
-  const smile = mesh(new THREE.TorusGeometry(0.07, 0.018, 6, 16, Math.PI), toy('#6b3b33', 0.5), 0, -0.17, 0.49, false);
-  smile.rotation.z = Math.PI; head.add(smile);
-  for (const s of [-1, 1]) head.add(mesh(sphere(0.09, 12), skin, s * 0.51, -0.02, 0)); // ears
-  // red fedora: wide brim, pinched crown, dark band
-  const hat = new THREE.Group(); hat.position.set(0, 0.36, -0.02); hat.rotation.x = -0.12; head.add(hat);
-  const brim = mesh(cyl(0.7, 0.72, 0.06, 40), red, 0, 0, 0); brim.scale.z = 0.92; hat.add(brim);
-  const crown = mesh(cyl(0.36, 0.43, 0.38, 32), red, 0, 0.2, 0); hat.add(crown);
-  const dent = mesh(sphere(0.37, 24), red, 0, 0.36, 0); dent.scale.set(1, 0.32, 0.9); hat.add(dent);
-  hat.add(mesh(cyl(0.435, 0.44, 0.09, 32), band, 0, 0.06, 0));
+  model.rotation.y = saved.r; model.scale.setScalar(saved.s);
+  /** Set a bone to its rest pose turned by `delta`, given in the model frame. */
+  const pose = (k: Name, delta: THREE.Quaternion) => {
+    const j = joints.get(k);
+    if (!j) return;
+    j.bone.quaternion.copy(j.pwInv).multiply(delta).multiply(j.pw).multiply(j.rest);
+  };
+  const handPos = new THREE.Vector3();
 
-  // a glowing wand-cursor in the right hand for casting
-  const cursor = mesh(rbox(0.06, 0.22, 0.06, 0.02), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.2) }), 0, -0.42, 0.06, false);
-  arms[1].add(cursor);
+  // a glowing cursor held in the right hand: the hero's "wand"
+  const cursor = new THREE.Group();
+  const stick = mesh(rbox(0.065, 0.24, 0.065, 0.025), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.2) }), 0, 0, 0, false);
+  cursor.add(stick);
+  const tip = new THREE.Object3D(); tip.position.y = 0.14; cursor.add(tip);
+  group.add(cursor);
 
-  let castT = 0, fallT = -1, phase = 0;
+  let fallT = -1, phase = 0, castHold = 0, lift = 0;
   const hero: Hero = {
-    group, walk: 0,
-    cast() { castT = 0.35; },
+    group, walk: 0, tip,
+    cast() { castHold = 0.45; },
     fall() { fallT = 0; },
-    reset() { fallT = -1; body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); },
+    reset() { fallT = -1; castHold = 0; lift = 0; body.rotation.set(0, 0, 0); body.position.set(0, 0, 0); },
     update(t, dt) {
-      phase += dt * 9 * hero.walk;
-      const sw = Math.sin(phase) * 0.6 * hero.walk;
-      legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
-      arms[0].rotation.x = -sw * 0.8; arms[1].rotation.x = sw * 0.8;
-      const bob = Math.abs(Math.sin(phase)) * 0.06 * hero.walk + Math.sin(t * 2.2) * 0.015 * (1 - hero.walk);
-      body.position.y = bob;
-      head.rotation.z = Math.sin(t * 1.3) * 0.04;
-      if (castT > 0) { castT = Math.max(0, castT - dt); arms[1].rotation.x = -1.6 * Math.sin((castT / 0.35) * Math.PI); }
-      cursor.visible = Math.sin(t * 6) > -0.2 || castT > 0;
+      const w = hero.walk;
+      phase += dt * 8.5 * w;
+      const s = Math.sin(phase), c = Math.cos(phase);
+      const idle = 1 - w;
+      const breathe = Math.sin(t * 2.1);
+
+      // legs: swing from the hip, bend the knee on the way forward, keep the sole flat-ish
+      const sw = s * 0.62 * w;
+      const kneeL = Math.max(0, c) * 0.9 * w, kneeR = Math.max(0, -c) * 0.9 * w;
+      pose('lThigh', rot(AZ, sw, qa)); pose('lShin', rot(AZ, -kneeL, qa)); pose('lFoot', rot(AZ, kneeL * 0.5 - sw * 0.3, qa));
+      pose('rThigh', rot(AZ, -sw, qa)); pose('rShin', rot(AZ, -kneeR, qa)); pose('rFoot', rot(AZ, kneeR * 0.5 + sw * 0.3, qa));
+
+      // arms down from the T-pose, swinging against the legs; elbows soft
+      const drop = 1.18 + breathe * 0.025 * idle;
+      const armSw = s * 0.55 * w;
+      rot(AZ, -armSw, qb); rot(AX, -drop, qc); pose('lUp', qa.copy(qb).multiply(qc));
+      pose('lFore', rot(AY, -(0.32 + Math.max(0, -s) * 0.4 * w), qa));
+      pose('lHand', rot(AX, -0.15, qa));
+      // the casting arm: snaps forward with the cursor, holds a beat, then eases back down
+      castHold = Math.max(0, castHold - dt);
+      lift = damp(lift, castHold > 0 ? 1.5 : 0, castHold > 0 ? 22 : 6, dt);
+      rot(AZ, armSw * (1 - lift / 1.5) + lift, qb); rot(AX, drop + lift * 0.12, qc); pose('rUp', qa.copy(qb).multiply(qc));
+      pose('rFore', rot(AY, (0.38 - lift * 0.2) + Math.max(0, s) * 0.4 * w, qa));
+      pose('rHand', rot(AX, 0.15, qa));
+
+      // body: lean into the walk, breathe when standing, a little head bob and tilt
+      pose('spine0', rot(AZ, -0.07 * w - lift * 0.04, qa));
+      pose('spine1', rot(AY, s * 0.08 * w + lift * 0.12, qb).multiply(rot(AZ, breathe * 0.015 * idle, qc)));
+      pose('neck', rot(AX, Math.sin(t * 1.3) * 0.05 * idle, qa));
+      pose('head', rot(AZ, Math.sin(t * 0.9) * 0.04 * idle + 0.05 * w, qa));
+      body.position.y = Math.abs(s) * 0.07 * w + breathe * 0.01 * idle;
+
+      // cursor follows the right hand (in the hero group's frame), upright and a little ahead
+      const hj = joints.get('rHand');
+      if (hj) {
+        group.updateMatrixWorld(true);
+        hj.bone.getWorldPosition(handPos);
+        group.worldToLocal(handPos);
+        cursor.position.copy(handPos).add(new THREE.Vector3(0, 0.05, 0.08));
+        cursor.rotation.x = 0.35 + lift * 0.5;
+      }
+      cursor.visible = fallT < 0 && (Math.sin(t * 6) > -0.2 || castHold > 0);
+
       if (fallT >= 0) { fallT = Math.min(1, fallT + dt * 2.2); body.rotation.x = -fallT * 1.45; body.position.y = -fallT * 0.1; }
     },
   };
+  hero.update(0, 0);
   return hero;
 }
 
 /** Where the hero's cursor tip is in world space (projectiles start there). */
 export function castOrigin(hero: Hero): THREE.Vector3 {
-  return new THREE.Vector3(0.36, 1.2, 0.35).applyMatrix4(hero.group.matrixWorld);
+  hero.group.updateMatrixWorld(true);
+  return hero.tip.getWorldPosition(new THREE.Vector3());
 }
 
 // ------------------------------------------------------------------ enemies
