@@ -51,6 +51,10 @@ function snapReal(root: string): string[] {
   walk(root, '');
   return out;
 }
+// Real cp copying a folder into itself creates the target, then walks the source in the file system's
+// own directory order: if it meets the new folder first it stops with "into itself" before copying the
+// files, otherwise after. That order changes from run to run, so only the status and error are compared.
+const FILES_VARY = new Set(['cp -r docs docs/inner']);
 const simSpec = () => Object.fromEntries(Object.entries(SPEC).map(([p, c]) => [`/w/${p}`, c]));
 const words = (s: string) => s.split(/\s+/).filter(Boolean).sort();
 
@@ -74,7 +78,7 @@ for (const cmd of CASES) {
       assert.equal(s.code === 0, r.status === 0, `exit status: real ${r.status}, sim ${s.code} (${s.stderr} | ${realErr})`);
       if (r.status !== 0 && !/^bash: cd: -/.test(realErr)) assert.equal(s.code, r.status, 'same non-zero status');
       const simSnap = sim.fs.snapshot().filter((x) => x.startsWith('/w/') && !x.startsWith('/w/\t')).map((x) => x.slice(2).replace(/\t[^\t ]+ (\d{4})/, '\t$1'));
-      assert.deepEqual(simSnap, snapReal(root), 'same files afterwards');
+      if (!FILES_VARY.has(cmd)) assert.deepEqual(simSnap, snapReal(root), 'same files afterwards');
       assert.equal(path.relative('/w', sim.cwd), realCwd, 'same working directory');
       assert.equal(s.stderr.split('\n')[0], realErr.split('\n')[0], 'same first error line');
       const realOut = r.stdout.replaceAll(root, '/w').trimEnd();
