@@ -65,7 +65,9 @@ for (const cmd of CASES) {
       const errLines = r.stderr.split('\n');
       const cwdLine = errLines.find((l) => l.startsWith(marker))!;
       const realCwd = path.relative(root, cwdLine.slice(marker.length));
-      const realErr = errLines.filter((l) => l && !l.startsWith(marker)).join('\n').replace(/^bash: line \d+: /gm, 'bash: ').replaceAll(root, '/w');
+      // GNU coreutils 9.5 to 9.7 warn that cp -n is non-portable; later releases (9.11 here) dropped the
+      // warning again and the game follows them, so that one advisory line is not compared.
+      const realErr = errLines.filter((l) => l && !l.startsWith(marker) && !/^cp: warning: behavior of -n is non-portable/.test(l)).join('\n').replace(/^bash: line \d+: /gm, 'bash: ').replaceAll(root, '/w');
       const sim = Shell.fromSpec(simSpec(), '/w');
       sim.home = '/w';
       const s = sim.run(cmd);
