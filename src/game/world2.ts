@@ -83,6 +83,7 @@ const files = (): FsSpec => ({
 
 const LEVEL1: Level = {
   id: 'w2-l1', name: 'Drip Lane', subtitle: 'Find the lines that matter', seconds: 9,
+  vary: { 'pump.log': ['pump.log', 'valve.log', 'main.log'] }, shuffle: [[0, 1], [2, 3], [4, 5]],
   fs: files(), cwd: '/home/op',
   pickups: [{ before: 2, kind: 'coffee' }, { before: 4, kind: 'tab' }],
   enemies: [
@@ -99,6 +100,7 @@ const LEVEL1: Level = {
 
 const LEVEL2: Level = {
   id: 'w2-l2', name: 'Valve Yard', subtitle: 'Put it in order, then count it', seconds: 7.5,
+  vary: { 'tags.txt': ['tags.txt', 'labels.txt', 'marks.txt'], 'flow.txt': ['flow.txt', 'rates.txt', 'levels.txt'] }, shuffle: [[1, 2], [3, 4]],
   fs: files(), cwd: '/home/op',
   pickups: [{ before: 1, kind: 'man' }, { before: 3, kind: 'coffee' }, { before: 5, kind: 'sudo' }],
   enemies: [
@@ -115,6 +117,7 @@ const LEVEL2: Level = {
 
 const LEVEL3: Level = {
   id: 'w2-l3', name: 'Tank Row', subtitle: 'Slice it, save it, add to it', seconds: 6.2,
+  vary: { 'meters.csv': ['meters.csv', 'readings.csv', 'gauges.csv'], 'stations.txt': ['stations.txt', 'sites.txt', 'places.txt'], 'top.txt': ['top.txt', 'best.txt', 'peak.txt'] }, shuffle: [[1, 2], [3, 4]],
   fs: files(), cwd: '/home/op',
   pickups: [{ before: 0, kind: 'man' }, { before: 2, kind: 'coffee' }, { before: 4, kind: 'sudo' }],
   enemies: [
@@ -131,6 +134,7 @@ const LEVEL3: Level = {
 
 const BOSS: Level = {
   id: 'w2-boss', name: 'The Great Clog', subtitle: 'Boss: two rounds of pipelines on one timer', seconds: 5, boss: true,
+  vary: { 'access.log': ['access.log', 'web.log', 'requests.log'], 'errors.log': ['errors.log', 'fails.log', 'bad.log'] },
   fs: files(), cwd: '/home/op',
   pickups: [{ before: 0, kind: 'coffee' }],
   enemies: [
@@ -155,6 +159,23 @@ export const WORLD2: WorldDef = {
   n: 2, id: 'w2', name: 'Pipe Works', skill: 'pipes and text: |, >, grep, sort, uniq, wc, head, tail, cut',
   tagline: 'Send text through pipes and pick out what matters.',
   levels: [LEVEL1, LEVEL2, LEVEL3, BOSS], man: MAN,
+  learn: ['Pick out the lines you need with grep and its flags (-i, -c, -v, -n, -E)', 'Sort, count and slice text: sort, uniq -c, wc -l, head, tail, cut', 'Join commands with | and save their output with >, >> and tee'],
+  canNow: [
+    { cmds: ['grep'], text: 'pull the lines that matter out of a log with grep, ignoring case (-i), counting (-c) or leaving lines out (-v)' },
+    { cmds: ['sort', 'uniq', 'wc'], text: 'put text in order and count it: sort, uniq -c and wc -l' },
+    { cmds: ['head', 'tail', 'cut', 'tee', 'echo'], text: 'slice text with head, tail and cut, and save it with >, >> or tee' },
+  ],
+  cheat: [
+    ['grep <word> <file>', 'lines that contain the word'],
+    ['grep -i · -c · -v · -n · -E \'a|b\'', 'any case · count · lines without · line numbers · either word'],
+    ['sort · sort -u · sort -k2 -nr', 'in order · without repeats · by column 2, numbers, biggest first'],
+    ['sort <file> | uniq -c', 'how many times each line appears (uniq needs sorted input)'],
+    ['wc -l <file>', 'count the lines'],
+    ['head -n 3 · tail -n 2', 'the first 3 lines · the last 2'],
+    ['cut -d, -f2 <file>', 'column 2, columns split by commas'],
+    ['<cmd> > <file> · >> <file>', 'save the output (replaces the file) · add to the end'],
+    ['<cmd> | tee <file>', 'show the output and save it too'],
+  ],
   clear: { title: '0. Pipe Works flows again.', text: 'The Great Clog is cleared. You picked lines with grep, sorted and counted with sort, uniq and wc, sliced with head, tail and cut, and saved text with >, >> and tee. Next, on Permission Peak: who may read, change and run a file (chmod, chown, sudo).' },
   free: { hint: 'Try anything: `grep -i error pump.log`, `sort tags.txt | uniq -c`, `cut -d, -f2 meters.csv`, `head -3`, `> file`…', note: 'A fresh copy of Pipe Works\' files. Pick a challenge on the left any time.' },
 };

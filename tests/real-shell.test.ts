@@ -18,6 +18,7 @@ const SPEC: Record<string, string | null> = {
 const CASES = [
   'ls', 'ls -a', 'ls -A', 'ls -1', 'ls docs', 'ls -a docs', 'ls nope', 'ls -d docs', 'ls -z', 'ls --all',
   'cd docs && pwd', 'cd nope', 'cd notes.txt', 'cd docs; cd -', 'cd a b',
+  'mkdir -p p/s && cd p/s && cd .. && pwd', 'mkdir -p p/s && cd ./p/s/ && cd ../ && pwd', 'mkdir -p p/s && cd p && cd s && cd - && pwd',
   'cat notes.txt', 'cat -n notes.txt', 'cat -b notes.txt', 'cat -E notes.txt', 'cat docs', 'cat nope', 'cat -s notes.txt',
   'mkdir backup', 'mkdir docs', 'mkdir a/b', 'mkdir -p a/b/c', 'mkdir -p docs', 'mkdir -pv x/y',
   'cp notes.txt out', 'cp notes.txt out/', 'cp ./notes.txt ./out/', 'cp notes.txt copy.txt', 'cp docs out', 'cp -r docs out', 'cp -r docs newdocs',

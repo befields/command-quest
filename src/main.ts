@@ -6,7 +6,7 @@ import { Stage } from './render/stage.ts';
 import { World } from './render/world.ts';
 import { Audio } from './audio/audio.ts';
 import { Game } from './game/game.ts';
-import { titleScreen, modal, settingsBody, helpBody, Practice } from './ui/screens.ts';
+import { titleScreen, modal, settingsBody, helpBody, learnedBody, Practice } from './ui/screens.ts';
 import { h, clear } from './ui/dom.ts';
 import { loadSettings, saveSettings, loadProgress, saveProgress, worldOpen, WORLD_IDS, type Settings } from './store.ts';
 import { WORLDS } from './game/worlds.ts';
@@ -70,6 +70,7 @@ const game = new Game(world, audio, {
   openPause: () => openPause(),
   setWorld: (i) => setWorld(i),
   fast: FAST,
+  seed: hash.get('seed') ? Number(hash.get('seed')) : undefined,
 });
 
 const screenEl = h('div', { style: 'position:absolute;inset:0;pointer-events:none' });
@@ -88,6 +89,8 @@ function showTitle() {
     settings, progress, world: worldIdx,
     onWorld: (i) => { setWorld(i); showTitle(); (document.getElementById(`ez-world-${i + 1}`) as HTMLElement | null)?.focus(); },
     onPlay: (i) => startGame(i),
+    onFinal: () => startFinal(),
+    onLearned: () => openModal(modal("What you've learned", learnedBody(), closeModal)),
     onPractice: () => showPractice(),
     onSettings: () => openSettings(),
     onHelp: () => openModal(modal('How to play', helpBody(), closeModal)),
@@ -104,6 +107,15 @@ function startGame(level: number) {
   screen = 'game';
   ui.append(game.root);
   game.startLevel(level, { fresh: true, world: worldIdx });
+}
+
+function startFinal() {
+  audio.start();
+  closeModal();
+  setScreen(null);
+  screen = 'game';
+  ui.append(game.root);
+  game.startFinal();
 }
 
 function showPractice() {
@@ -132,8 +144,10 @@ function openPause() {
     h('p', {}, 'The clock is stopped.'),
     h('div', { class: 'row' },
       h('button', { class: 'btn', onclick: () => { closeModal(); stage.paused = false; game.setPaused(false); game.startLevel(game.levelIdx, { retry: true }); } }, 'Restart level'),
+      h('button', { class: 'btn', onclick: () => openModal(modal('How to play', helpBody(), () => openPause2(), 'Back')) }, 'How to play'),
+      h('button', { class: 'btn', onclick: () => openModal(modal("What you've learned", learnedBody(), () => openPause2(), 'Back')) }, "What you've learned"),
       h('button', { class: 'btn', onclick: () => openSettings(() => openPause2()) }, 'Settings'),
-      h('button', { class: 'btn', onclick: () => { stage.paused = false; game.setPaused(false); showTitle(); } }, 'Quit to title')),
+      h('button', { class: 'btn', id: 'ez-quit', onclick: () => { closeModal(); stage.paused = false; game.setPaused(false); game.endRun(); } }, 'Quit to title')),
   ];
   const openPause2 = () => { closeModal(); openPause(); };
   openModal(modal('Paused', body, resume, 'Resume'));
@@ -183,6 +197,10 @@ window.__ez = {
   get cwd() { return game.shell?.cwd; },
   get toast() { return game.toastText; },
   get layer() { return game.layerText; },
+  get tag() { return game.phase === 'idle' || !game.plan.length ? null : game.encounter?.tag ?? null; },
+  get plan() { return game.plan.length; },
+  get attempt() { return game.attempt; },
+  get final() { return game.final; },
   get help() { return (document.querySelector('.combat .help') as HTMLElement | null)?.textContent ?? ''; },
   get ghost() { return (document.querySelector('.combat .ghost') as HTMLElement | null)?.textContent ?? ''; },
   challenge() { const c = game.phase === 'combat' || game.phase === 'between' ? game.challenge : null; return c && { id: c.id, prompt: c.prompt, answers: [...c.answers], pattern: c.pattern }; },

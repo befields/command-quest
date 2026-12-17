@@ -5,10 +5,14 @@
 
 import type { FsSpec } from '../shell/fs.ts';
 import { challengeMaker, type Level, type WorldDef } from './types.ts';
+import { isRhel } from '../shell/system.ts';
+
+/** The Red Hat edition's harbor runs RHEL 10 (DNF 4); the general edition's runs Fedora (dnf5). */
+const OS = isRhel() ? 'RHEL' : 'Fedora';
 
 export const MAN: Record<string, string> = {
   systemctl: 'systemctl - Control the systemd system and service manager',
-  dnf: 'dnf5 - DNF5 Package Management Utility',
+  dnf: isRhel() ? 'dnf - DNF Command Reference' : 'dnf5 - DNF5 Package Management Utility',
   rpm: 'rpm - RPM Package Manager',
   sudo: 'sudo, sudoedit - execute a command as another user',
 };
@@ -24,6 +28,7 @@ const ch = challengeMaker(MAN);
 
 const LEVEL1: Level = {
   id: 'w5-l1', name: 'Lighthouse Watch', subtitle: 'Which services are running?', seconds: 9,
+  shuffle: [[0, 1], [2, 3], [4, 5]],
   fs: HARBOR_FS, cwd: '/home/op',
   system: { installed: ['httpd', 'firewalld'], services: [{ name: 'firewalld', active: 'active', enabled: true }, { name: 'crond', active: 'failed' }] },
   pickups: [{ before: 2, kind: 'coffee' }, { before: 4, kind: 'tab' }],
@@ -39,11 +44,12 @@ const LEVEL1: Level = {
 
 const LEVEL2: Level = {
   id: 'w5-l2', name: 'Engine Room', subtitle: 'Start, stop, enable: with sudo', seconds: 8,
+  shuffle: [[2, 4]],
   fs: HARBOR_FS, cwd: '/home/op',
   system: { installed: ['httpd', 'firewalld', 'mariadb-server'], services: [{ name: 'mariadb', active: 'active', enabled: true }, { name: 'crond', active: 'failed' }] },
   pickups: [{ before: 1, kind: 'man' }, { before: 3, kind: 'sudo' }, { before: 5, kind: 'coffee' }],
   enemies: [
-    { kind: 'w5lantern', name: 'Dim Lantern', blurb: 'A harbor light nobody switched on.', rounds: [[ch({ id: 'w5-start', tier: 1, prompt: 'Type: sudo systemctl start httpd', answers: ['sudo systemctl start httpd', 'sudo systemctl start httpd.service', 'sudo systemctl restart httpd'], goal: { output: 'none' }, pattern: 'sudo systemctl start <service>', explain: 'Changing a service needs root. Without sudo, systemctl says "Interactive authentication required" and nothing changes.' })]] },
+    { kind: 'w5lantern', name: 'Dim Lantern', blurb: 'A harbor light nobody switched on.', rounds: [[ch({ id: 'w5-start', tier: 1, prompt: 'Type: sudo systemctl start httpd', answers: ['sudo systemctl start httpd', 'sudo systemctl start httpd.service', 'sudo systemctl restart httpd'], goal: { output: 'none' }, pattern: 'sudo systemctl start <service>', explain: 'Changing a service needs root, so sudo goes in front. Without it, systemctl asks polkit: in a terminal you may get an admin password prompt; in a script it fails with "Interactive authentication required".' })]] },
     { kind: 'w5winch', name: 'Churning Winch', blurb: 'Spins and spins, hauling nothing.', rounds: [[ch({ id: 'w5-stop', tier: 2, prompt: 'systemctl: stop the mariadb service', answers: ['sudo systemctl stop mariadb', 'sudo systemctl stop mariadb.service', 'sudo -u root systemctl stop mariadb'], goal: { output: 'none' }, pattern: 'sudo systemctl stop <service>', explain: 'stop ends the service now. It still starts at the next boot if it is enabled.' })]] },
     { kind: 'w5clock', name: 'Tide Clock', blurb: 'Fell over and stopped ringing the hours.', rounds: [[ch({ id: 'w5-restart', tier: 3, prompt: 'crond has failed. Get it running again', answers: ['sudo systemctl restart crond', 'sudo systemctl restart crond.service', 'sudo systemctl start crond'], goal: { output: 'none' }, pattern: 'sudo systemctl restart <service>', explain: 'restart stops a service and starts it again; on a stopped or failed service it simply starts it.' })]] },
     { kind: 'w5bollard', name: 'Loose Bollard', blurb: 'Nothing is tied to it, so it all drifts away at night.', rounds: [[ch({ id: 'w5-enable', tier: 3, prompt: 'httpd runs now, but not after a reboot. Make it start at boot', answers: ['sudo systemctl enable httpd', 'sudo systemctl enable httpd.service', 'sudo systemctl enable --now httpd'], goal: { output: 'none' }, pattern: 'sudo systemctl enable <service>', explain: 'enable makes a link so the service starts at boot. It doesn\'t start it now: that is start, or enable --now.' })]] },
@@ -54,14 +60,15 @@ const LEVEL2: Level = {
 
 const LEVEL3: Level = {
   id: 'w5-l3', name: 'Cargo Docks', subtitle: 'Find, install and remove packages', seconds: 7,
+  shuffle: [[0, 1], [2, 6]],
   fs: HARBOR_FS, cwd: '/home/op',
   system: { installed: ['cowsay'] },
   pickups: [{ before: 0, kind: 'man' }, { before: 2, kind: 'coffee' }, { before: 4, kind: 'sudo' }, { before: 6, kind: 'tab' }],
   enemies: [
-    { kind: 'w5eel', name: 'Periscope Eel', blurb: 'Pops up from the water and asks what you are looking for.', rounds: [[ch({ id: 'w5-search', tier: 2, prompt: 'dnf: search the repositories for "json"', answers: ['dnf search json', 'dnf search JSON', 'dnf search json processor'], goal: { output: 'text' }, pattern: 'dnf search <word>', explain: 'dnf search looks for your words in package names and summaries, ignoring case. No root needed: it only reads.' })]] },
+    { kind: 'w5eel', name: 'Periscope Eel', blurb: 'Pops up from the water and asks what you are looking for.', rounds: [[ch({ id: 'w5-search', tier: 2, prompt: 'dnf: search the repositories for "json"', answers: ['dnf search json', 'dnf search JSON', "dnf search 'json'"], goal: { output: 'text' }, pattern: 'dnf search <word>', explain: 'dnf search looks for your words in package names and summaries, ignoring case. No root needed: it only reads.' })]] },
     { kind: 'w5hermit', name: 'Label Hermit', blurb: 'Carries a shell with a label nobody has read.', rounds: [[ch({ id: 'w5-info', tier: 2, prompt: 'dnf: show the details of the jq package', answers: ['dnf info jq', 'dnf list jq', 'dnf -q info jq'], goal: { output: 'query' }, pattern: 'dnf info <package>', explain: 'dnf info shows a package\'s version, repository and summary, installed or not.' })]] },
     { kind: 'w5crate', name: 'Empty Crate', blurb: 'Rattles because there is nothing inside.', rounds: [[ch({ id: 'w5-install-jq', tier: 2, prompt: 'dnf: install jq without being asked to confirm', answers: ['sudo dnf install -y jq', 'sudo dnf install jq -y', 'sudo dnf -y install jq', 'sudo dnf install --assumeyes jq'], goal: { output: 'none' }, pattern: 'sudo dnf install -y <package>', explain: 'Installing changes the system, so it needs sudo. -y (--assumeyes) answers yes to "Is this ok [y/N]".' })]] },
-    { kind: 'w5crane', name: 'Hungry Crane', blurb: 'Its hook swings empty: there is a web server to unload.', rounds: [[ch({ id: 'w5-install-nginx', tier: 3, prompt: 'Install the nginx web server, answering yes for you', answers: ['sudo dnf install -y nginx', 'sudo dnf install nginx -y', 'sudo dnf -y install nginx', 'sudo dnf install --assumeyes nginx'], goal: { output: 'none' }, pattern: 'sudo dnf install -y <package>', explain: 'On Fedora a package that brings a service installs it stopped and, for nginx, disabled. You decide when it runs.' })]] },
+    { kind: 'w5crane', name: 'Hungry Crane', blurb: 'Its hook swings empty: there is a web server to unload.', rounds: [[ch({ id: 'w5-install-nginx', tier: 3, prompt: 'Install the nginx web server, answering yes for you', answers: ['sudo dnf install -y nginx', 'sudo dnf install nginx -y', 'sudo dnf -y install nginx', 'sudo dnf install --assumeyes nginx'], goal: { output: 'none' }, pattern: 'sudo dnf install -y <package>', explain: `On ${OS} a package that brings a service, like nginx, installs it stopped and disabled. You decide when it runs.` })]] },
     { kind: 'w5puffer', name: 'Packing-List Puffer', blurb: 'Puffs up when nobody checks what came off the boat.', rounds: [[ch({ id: 'w5-rpm-ql', tier: 3, prompt: 'List the files the nginx package installed, with rpm', answers: ['rpm -ql nginx', 'rpm -q -l nginx', 'rpm --query --list nginx', 'rpm -lq nginx'], goal: { output: 'text' }, pattern: 'rpm -ql <package>', explain: 'rpm -q asks the package database; -l lists the files that package put on the disk, like /etc/nginx/nginx.conf.' })]] },
     { kind: 'w5ferry', name: 'Snoozing Ferry', blurb: 'Tied up at the dock, engine cold, passengers waiting.', rounds: [[ch({ id: 'w5-nginx-now', tier: 4, prompt: 'Get nginx running now and after every reboot', answers: ['sudo systemctl enable --now nginx', 'sudo systemctl enable nginx --now', 'sudo systemctl enable --now nginx.service', 'sudo systemctl enable nginx && sudo systemctl start nginx'], goal: { output: 'none' }, pattern: 'sudo systemctl enable --now <service>', explain: 'Install with dnf, then run with systemctl: the two halves of putting software to work.' })]] },
     { kind: 'w5calf', name: 'Stowaway Calf', blurb: 'Snuck aboard in a crate and only says "moo".', rounds: [[ch({ id: 'w5-remove', tier: 3, prompt: 'The cowsay package isn\'t needed. Remove it, answering yes for you', answers: ['sudo dnf remove -y cowsay', 'sudo dnf remove cowsay -y', 'sudo dnf -y remove cowsay', 'sudo dnf remove --assumeyes cowsay'], goal: { output: 'none' }, pattern: 'sudo dnf remove -y <package>', explain: 'dnf remove uninstalls a package and the files it brought. Like install, it needs sudo and takes -y.' })]] },
@@ -99,6 +106,23 @@ export const WORLD5: WorldDef = {
   n: 5, id: 'w5', name: 'Service Harbor', skill: 'services and packages: systemctl, dnf, rpm, sudo',
   tagline: 'Keep the harbor\'s services running and its software shipshape.',
   levels: [LEVEL1, LEVEL2, LEVEL3, BOSS], man: MAN,
+  learn: ['Check services with systemctl: status, is-active, is-enabled, --failed', 'Start, stop, restart, enable and disable services with sudo systemctl', 'Search, inspect, install and remove packages with dnf, and ask the package database with rpm -q'],
+  canNow: [
+    { cmds: ['systemctl'], text: 'check a service (status, is-active, is-enabled, --failed) and start, stop, enable or disable it' },
+    { cmds: ['sudo'], text: 'tell which commands change the system and need sudo, and which only read and don\'t' },
+    { cmds: ['dnf', 'rpm'], text: 'search, inspect, install and remove packages with dnf, and check what is installed with rpm -q' },
+  ],
+  cheat: [
+    ['systemctl status <service>', 'loaded? enabled at boot? running?'],
+    ['systemctl is-active · is-enabled <service>', 'one word each; exit 0 only for active / enabled'],
+    ['systemctl --failed', 'the units that failed'],
+    ['sudo systemctl start · stop · restart <service>', 'now, for this boot'],
+    ['sudo systemctl enable --now <service>', 'start at every boot, and start right now'],
+    ['sudo systemctl disable --now <service>', 'stop now, and stay stopped after a reboot'],
+    ['dnf search <word> · dnf info <package>', 'find a package · its version, repository and summary'],
+    ['sudo dnf install -y · remove -y <package>', 'install · remove, answering yes'],
+    ['rpm -q <package> · rpm -ql <package>', 'installed? · the files it installed'],
+  ],
   clear: {
     title: '0. Every world is running.',
     text: 'The Fog Kraken sank back into the sea and the lighthouse is lit. From Shell Street to Service Harbor you found your way around files, piped text, set permissions, searched with find and grep, and ran services and packages with systemctl, dnf and sudo. That is a real Linux toolkit, and it is yours now. Go and use it on a real machine.',

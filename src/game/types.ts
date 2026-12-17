@@ -25,6 +25,8 @@ export interface Challenge {
   man: string[];
   /** Command names this challenge uses (Tab completion, typing feedback). */
   commands: string[];
+  /** How many of `answers` (from the first) are standard forms worth showing after a second miss. Default 2. */
+  shown?: number;
 }
 
 export interface Enemy {
@@ -50,6 +52,11 @@ export interface Level {
   /** Power-ups lying on the path before enemy i. */
   pickups: { before: number; kind: PowerKind }[];
   boss?: boolean;
+  /** Names that change on a retry (variant k uses alternative k % length; index 0 is the name as written).
+   *  Applied everywhere: paths, file contents, prompts, answers, explanations. */
+  vary?: Record<string, string[]>;
+  /** Groups of enemy positions whose enemies may swap places on a retry (they don't depend on each other). */
+  shuffle?: number[][];
 }
 
 export interface WorldDef {
@@ -65,6 +72,12 @@ export interface WorldDef {
   man: Record<string, string>;
   /** The world-clear card. */
   clear: { title: string; text: string };
+  /** Two or three objectives, shown on the title and the world's first level card (README "What you'll learn"). */
+  learn: string[];
+  /** "You can now…" lines for the end screen, each shown when the run used one of its commands. */
+  canNow: { cmds: string[]; text: string }[];
+  /** The cheat sheet on the world-clear card: a standard form and what it does. */
+  cheat: [string, string][];
   /** The Practice room's free shell. */
   free: { hint: string; note: string };
 }

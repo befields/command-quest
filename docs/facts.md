@@ -211,6 +211,12 @@ Things a small simulation will likely simplify. The author can decide which ones
 - `tests/content.test.ts` runs every accepted answer listed for every World 1 enemy through the judge, in the state the enemy is met in.
 - The game shows straight quotes in every message, including `mkdir`'s (the C locale form).
 
+## What the game shows after a miss
+
+- **The first miss** shows what happened, what the command printed, the syntax pattern and the man page line, and gives the same goal again. It does not show an answer.
+- **The second miss** shows the right answers: only the standard forms, the first two (or three) of each goal's accepted list. Other accepted forms still win but are not taught. For "go up one folder" the shown answers are `cd ..` and `cd ../`; `cd -` (back to the previous directory, `$OLDPWD`) and `cd ~` or plain `cd` (home) are not "up one". The goal is asked two folders below home (`projects/site`), so `cd ~`, `cd` and `cd -` lose by where they land, not by their spelling. Sources: the bash manual's `cd` entry (#index-cd: `..`, `-` and `$OLDPWD`) and Tilde Expansion, as in the table above.
+- **A retry** renames the level's files and folders (a table per level in `src/game/world*.ts`, `vary`) and reorders enemies that don't depend on each other (`shuffle`). Every variant is checked as a whole level by `tests/learning.test.ts`: every accepted answer wins where it is asked, wrong ones lose.
+
 ## More facts
 
 Each later world has its own facts file, in the same format:

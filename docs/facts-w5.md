@@ -22,7 +22,7 @@ Main sources:
 | Command | NAME line, exact | Link |
 | --- | --- | --- |
 | systemctl | `systemctl - Control the systemd system and service manager` | https://man7.org/linux/man-pages/man1/systemctl.1.html#NAME |
-| dnf | `dnf5 - DNF5 Package Management Utility` (the `dnf` command is dnf5; `man dnf` opens this page) | https://dnf5.readthedocs.io/en/latest/dnf5.8.html |
+| dnf | `dnf5 - DNF5 Package Management Utility` (the `dnf` command is dnf5; `man dnf` opens this page). Red Hat edition (RHEL 10, DNF 4): `dnf - DNF Command Reference` | https://dnf5.readthedocs.io/en/latest/dnf5.8.html; DNF 4: `doc/conf.py.in` in github.com/rpm-software-management/dnf |
 | rpm | `rpm - RPM Package Manager` | https://man7.org/linux/man-pages/man8/rpm.8.html#NAME |
 | sudo | `sudo, sudoedit - execute a command as another user` (the page renders the dash as an em dash in a UTF-8 terminal) | https://www.sudo.ws/docs/man/sudo.man/ |
 
@@ -45,14 +45,14 @@ Main sources:
 | `sudo systemctl enable UNIT` | Creates the boot symlink (prints `Created symlink …`). Does not start it. | systemctl(1) `enable` | docs only |
 | `sudo systemctl enable --now UNIT`, `enable UNIT --now`, `--now enable UNIT` | Also starts the unit. | systemctl(1) `--now` ("When used with enable, disable, … also start/stop … the units") | docs only |
 | `sudo systemctl disable UNIT`, `disable --now UNIT` | Removes the boot symlink; with `--now` also stops it. | systemctl(1) `disable`, `--now` | docs only |
-| without sudo | A change as a normal user asks polkit; in a non-interactive shell it fails with `Failed to start X.service: Interactive authentication required.` and nothing changes. | systemctl(1) `--no-ask-password` | yes (start as a normal user changed nothing) |
+| without sudo | A change as a normal user goes to polkit. In a terminal, polkit may ask for an administrator's password (systemctl asks unless `--no-ask-password` is given); with no way to ask, as in a script, it fails with `Failed to start X.service: Interactive authentication required.` and nothing changes. The game shows the second case and says so in its hint and in the explanation after the kill; it never claims sudo is the only way. | systemctl(1) `--no-ask-password` ("Do not query the user for authentication for privileged operations") | yes (start as a normal user from a non-interactive shell changed nothing) |
 | `sudo -u root systemctl stop UNIT` | `-u root` is sudo's default user, so this is the same as plain sudo. | sudo(8) `-u user` | docs only |
 
 ## dnf (dnf5)
 
 | Form | What it does | Doc link | Verified |
 | --- | --- | --- | --- |
-| `dnf search WORD...` | Searches names and summaries. "Matching is case-insensitive"; several words must all match (AND). | dnf5 search(8) #Description | yes (`dnf search JSON` and `dnf search json processor` find jq) |
+| `dnf search WORD...` | Searches names and summaries. "Matching is case-insensitive"; several words must all match (AND). | dnf5 search(8) #Description | yes (`dnf search JSON` and `dnf search json processor` find jq). The challenge accepts `dnf search json`, `JSON` and `'json'`, not several words: on RHEL's DNF 4 the section banner names the words searched, so a two-word search prints a different banner from the one-word search the goal compares against. |
 | `dnf info PKG` | Shows Name, Version, Release, Architecture, Repository, Summary and more, installed or available. | dnf5 info(8) | yes |
 | `dnf list PKG` | Lists the package under "Installed packages" or "Available packages". | dnf5 list(8) | yes |
 | `dnf -q info PKG` | `-q` (quiet) leaves out the repository loading lines. | dnf5(8) #Options `-q, --quiet` | yes |
@@ -78,6 +78,34 @@ World 5 uses only `--installed`. The game now behaves like dnf5 here too.
 | `rpm -q PKG`, `rpm --query PKG` | Prints `name-version-release.arch`, exit 0; or `package PKG is not installed`, exit 1. | rpm(8) #QUERY OPTIONS | yes (both outcomes) |
 | `rpm -qi PKG` | Package information (Name, Version, Release, …). Not installed: same message and exit 1. | rpm(8) `-i, --info` | yes |
 | `rpm -ql PKG`, `-q -l`, `-lq`, `--query --list` | Lists the files the package installed. | rpm(8) `-l, --list` | yes (all four forms) |
+
+## The Red Hat edition: RHEL 10 and DNF 4
+
+In the Red Hat edition (`command-quest.html`) World 5's machine is RHEL 10, so `dnf` behaves like DNF 4, the version RHEL 10 ships; the general edition keeps Fedora 45 and dnf5 (above). The commands the player types are the same in both, and every accepted answer wins in both (`tests/content.test.ts` runs them on Fedora, `tests/learning.test.ts` checks the DNF 4 output). Checked on 2026-12-16.
+
+Sources:
+
+- RHEL 10 uses DNF 4: docs.redhat.com, Red Hat Enterprise Linux 10, "Notable changes to DNF" (`/red_hat_enterprise_linux/10/` → `plan-notable_changes_to_dnf`; it describes changes within DNF 4, such as dnf-plugins-core 4.7.0 and modularity being deprecated).
+- The commands: docs.redhat.com, RHEL 10, Administer: "Search for software packages" (`dnf search <term>`, `--all`), "Install software packages" (`# dnf install <package_name>`), "Install, upgrade, and remove packages to provision and maintain your system", and "Start and stop a systemd unit" (needs administrator privileges).
+- The exact messages: the DNF 4 source (github.com/rpm-software-management/dnf, `dnf/cli/`): `No match for argument: %s`, `Unable to find a match`, `Is this ok [y/N]: `, `Installing:` / `Removing:`, `Transaction Summary`, `Nothing to do.`; the man page title from `doc/conf.py.in` (`dnf - DNF Command Reference`).
+- A real DNF 4 run: `dnf 4.14.0` in the UBI 9 image (`registry.access.redhat.com/ubi9/ubi`, run with `--network=none`, so no repositories), which printed:
+  - install as a normal user: `Error: This command has to be run with superuser privileges (under the root user on most systems).`, exit 1;
+  - remove of a package that is not there: `No match for argument: cowsay`, `No packages marked for removal.`, `Dependencies resolved.`, `Nothing to do.`, `Complete!`, exit 0;
+  - remove of an installed package: `Dependencies resolved.`, a line of `=`, the header ` Package  Arch  Version  Repository  Size`, `Removing:`, one row per package, `Transaction Summary`, `Remove  1 Package`;
+  - `dnf list installed bash` (DNF 4 takes `installed` as a word, unlike dnf5) and `dnf list --installed bash`: `Installed Packages`, then `bash.x86_64   5.1.8-9.el9   @rhel-9-for-x86_64-baseos-rpms`; no match: `Error: No matching Packages to list`, exit 1;
+  - `dnf info bash`: `Installed Packages`, then `Name         : bash` and the other fields padded to one column (Version, Release, Architecture, Size, Source, Repository, From repo, Summary, URL, License, Description);
+  - `dnf search bash`: a banner `=== Name Exactly Matched: bash ===`, then `bash.x86_64 : The GNU Bourne Again shell`; no match: `No matches found.`, exit 0;
+  - an unknown command: `No such command: frob. Please use /usr/bin/dnf --help` and the `dnf-command(frob)` hint, exit 1.
+- Services stay off after install: RHEL's systemd preset ends with `disable *` (`/usr/lib/systemd/system-preset/99-default-disable.preset`, read in the UBI 9 image), so a package such as nginx installs its service disabled and inactive. Not run on RHEL 10 itself; RHEL 10's documentation describes the same preset mechanism.
+- EPEL packages: packages.fedoraproject.org lists cowsay 3.8.4-3.el10_2 and htop 3.3.0-5.el10_0 in EPEL 10; the game uses those versions and the repository id `epel`.
+
+What the game simplifies on RHEL:
+
+- **Versions and sizes** of the RHEL packages are made up but shaped like RHEL 10's (`.el10`), with the real repository ids `rhel-10-for-x86_64-baseos-rpms` and `rhel-10-for-x86_64-appstream-rpms`. Only the EPEL versions above are real.
+- **Install and remove output** is shortened: the transaction table, `Transaction Summary`, `Installed:` or `Removed:` and `Complete!`, with no download progress, scriptlet or verification lines. Without `-y` the game prints the `Is this ok [y/N]:` question and answers yes for you.
+- **The metadata line** (`Last metadata expiration check: … ago on …`) is a fixed made-up time.
+- **Search** groups results the way DNF 4 does (Name Exactly Matched, Name Matched, Summary Matched, or `Name & Summary Matched` for several words) over the game's small repository; the banner shows the search words in lowercase, so `dnf search JSON` and `dnf search json` print the same thing (matching is case-insensitive either way).
+- **Where Fedora differs:** dnf5 rejects `dnf list installed` and `dnf erase`, prints its own superuser message, and labels lists `Installed packages`; RHEL's DNF 4 accepts `installed`, `erase` and `rm`, and prints the messages above. `man dnf` names `dnf - DNF Command Reference` on RHEL and `dnf5 - DNF5 Package Management Utility` on Fedora; the game shows the one for its edition.
 
 ## Differences from real Linux
 
