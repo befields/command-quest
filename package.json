@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test:shell": "node --test tests/shell.test.ts tests/judge.test.ts tests/content.test.ts tests/real-shell.test.ts tests/real-tools.test.ts tests/tools.test.ts",
+    "test:shell": "node --test tests/shell.test.ts tests/judge.test.ts tests/content.test.ts tests/learning.test.ts tests/real-shell.test.ts tests/real-tools.test.ts tests/tools.test.ts",
     "test:mutation": "node tests/mutation.mjs",
     "build": "npm run test:shell && tsc --noEmit && npm run build:editions",
     "build:fast": "tsc --noEmit && npm run build:editions",

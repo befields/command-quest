@@ -50,10 +50,14 @@ const { ROOT, GAME, GAME_OPEN, launch, open, phase, check, done } = require('./l
   await page.keyboard.type('pwd'); await page.keyboard.press('Enter');
   await phase(page, 'combat', 30000);
   await page.keyboard.type('nope'); await page.keyboard.press('Enter');
+  await phase(page, 'missed');
+  await page.keyboard.press('Enter'); await phase(page, 'combat');
+  await page.keyboard.type('nope'); await page.keyboard.press('Enter');
   await phase(page, 'dead');
   await page.keyboard.press('Enter'); await phase(page, 'intro');
   await page.keyboard.press('Escape'); await page.waitForSelector('.modal').catch(() => {});
   await page.evaluate(() => { const b = [...document.querySelectorAll('.modal button')].find((x) => /Quit/.test(x.textContent)); b && b.click(); });
+  await phase(page, 'review'); await page.keyboard.press('Enter'); // quitting shows the run review first
   await page.waitForFunction(() => window.__ez.screen === 'title');
   await page.locator('#ez-practice').click();
   await page.keyboard.type('ls -la'); await page.keyboard.press('Enter');
