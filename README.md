@@ -99,7 +99,7 @@ On a touch screen, tap the terminal to type and tap the power-up and pause butto
   </tr>
   <tr>
     <td><img src="docs/screenshots/root-troll.webp" alt="Permission Peak's boss, the Root Troll, among padlocked boxes: make the user deploy and the group deploy own /opt/peak/deploy.sh"></td>
-    <td><img src="docs/screenshots/missed-goal.webp" alt="The 'It ran, but missed the goal' card: why the command failed, the right answers, the syntax pattern and the man page line"></td>
+    <td><img src="docs/screenshots/missed-goal.webp" alt="The 'It ran, but missed the goal' card after a second miss: what happened, the right answers, why they work, the syntax pattern and the man page line"></td>
   </tr>
 </table>
 
