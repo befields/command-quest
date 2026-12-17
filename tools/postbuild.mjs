@@ -20,10 +20,10 @@ for (const word of BANNED) {
 if (banned.length) { console.error(`Network APIs found in the build (not allowed):\n${banned.join('\n')}`); process.exit(1); }
 
 const sha = (s) => `'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`;
-const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)].map((m) => m[1]);
+const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\b[^>]*>/gi)].map((m) => m[1]);
 if (scripts.length === 0) throw new Error('no inline script found');
-if (/<script\b[^>]*\bsrc=/.test(html) || /<link\b[^>]*rel="?stylesheet/.test(html)) throw new Error('external script or stylesheet left in the build');
+if (/<script\b[^>]*\bsrc=/i.test(html) || /<link\b[^>]*rel="?stylesheet/i.test(html)) throw new Error('external script or stylesheet left in the build');
 
 const csp = [
   "default-src 'none'",
