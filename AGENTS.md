@@ -7,14 +7,16 @@ Read `CONTRIBUTING.md` too; everything there applies. If the two ever disagree, 
 ## Project
 
 - Source: `src/`. Everything Red Hat-specific stays in `src/brand.ts`, behind `__EDITION__`.
-- `command-quest.html` and `command-quest-open.html` are built by `npm run build`. Rebuild them and commit them with your change.
+- `command-quest.html` (Red Hat edition) and `command-quest-open.html` (general edition) are built by `npm run build`. They are not committed (`.gitignore`); never edit them by hand.
 - A change to the shell or the judge needs a test in `tests/`.
 - A new command form also needs a line in `tests/real-shell.test.ts`, which runs it in real bash with GNU coreutils.
+- Every command fact has its source in `docs/facts.md` (World 1) and `docs/facts-w2.md` … `docs/facts-w5.md`. The README's "What you'll learn" must list every world's objectives word for word (a unit test checks it). Test groups and the repo layout are in `docs/development.md`.
 
 ```bash
 npm ci
 npm run build          # unit tests, type-check, both editions
 npm test               # every test group
+node tests/run-all.cjs <group>   # one group
 npm run test:mutation  # the unit tests must catch deliberate bugs
 ```
 
