@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync, statSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync, statSync, readFileSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Shell } from '../src/shell/shell.ts';
@@ -45,8 +45,12 @@ function snapReal(root: string): string[] {
   const walk = (d: string, rel: string) => {
     for (const name of readdirSync(d).sort()) {
       const full = path.join(d, name), r = `${rel}/${name}`;
-      const st = statSync(full), mode = (st.mode & 0o7777).toString(8).padStart(4, '0');
-      if (st.isDirectory()) { out.push(`${r}/\t${mode}`); walk(full, r); } else out.push(`${r}\t${mode}\t${readFileSync(full, 'utf8')}`);
+      // One descriptor for stat and read, so the file can't change between them.
+      const fd = openSync(full, 'r');
+      try {
+        const st = fstatSync(fd), mode = (st.mode & 0o7777).toString(8).padStart(4, '0');
+        if (st.isDirectory()) { out.push(`${r}/\t${mode}`); walk(full, r); } else out.push(`${r}\t${mode}\t${readFileSync(fd, 'utf8')}`);
+      } finally { closeSync(fd); }
     }
   };
   walk(root, '');

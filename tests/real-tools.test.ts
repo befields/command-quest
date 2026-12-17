@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync, statSync, readFileSync, chmodSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync, statSync, readFileSync, chmodSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Shell } from '../src/shell/shell.ts';
@@ -82,8 +82,12 @@ function snapReal(root: string): string[] {
   const walk = (d: string, rel: string) => {
     for (const name of readdirSync(d).sort()) {
       const full = path.join(d, name), r = `${rel}/${name}`;
-      const st = statSync(full), mode = (st.mode & 0o7777).toString(8).padStart(4, '0');
-      if (st.isDirectory()) { out.push(`${r}/\t${mode}`); if ((st.mode & 0o500) === 0o500) walk(full, r); } else out.push(`${r}\t${mode}\t${(st.mode & 0o400) ? readFileSync(full, 'utf8') : '?'}`);
+      // One descriptor for stat and read, so the file can't change between them; unreadable files are stat-only.
+      let fd: number | undefined; try { fd = openSync(full, 'r'); } catch { fd = undefined; }
+      try {
+        const st = fd === undefined ? statSync(full) : fstatSync(fd), mode = (st.mode & 0o7777).toString(8).padStart(4, '0');
+        if (st.isDirectory()) { out.push(`${r}/\t${mode}`); if ((st.mode & 0o500) === 0o500) walk(full, r); } else out.push(`${r}\t${mode}\t${(st.mode & 0o400) && fd !== undefined ? readFileSync(fd, 'utf8') : '?'}`);
+      } finally { if (fd !== undefined) closeSync(fd); }
     }
   };
   walk(root, '');
