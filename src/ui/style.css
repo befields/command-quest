@@ -171,6 +171,28 @@ code, .mono { font-family: var(--mono); }
 .stats b { display: block; font-size: 1.3em; }
 .intro { text-align: center; }
 .intro .kicker { font-family: var(--mono); color: var(--accent); font-weight: 750; }
+.dots i.extra { border-radius: 2px; }
+/* ------------------------------------------------------------ learning: objectives, teaching cards, learned log */
+.learn { text-align: left; background: var(--panel-2); border-radius: 12px; padding: 0.55em 0.85em; margin: 0 0 0.8em; font-size: max(15px, 0.92em); line-height: 1.4; }
+.learn ul, .teach ul { margin: 0.3em 0 0; padding-left: 1.2em; }
+.learn li + li, .teach li + li { margin-top: 0.25em; }
+.card.wide { width: min(44em, 100%); }
+.why { font-size: 1.05em; }
+.teach { margin: 0.9em 0 0; padding-top: 0.6em; border-top: 1px solid var(--line); }
+.teach h3, .learnedlog h3 { margin: 0 0 0.2em; font-size: 1.05em; }
+.teach code, .learn code, .learnedlog code { font-family: var(--mono); background: var(--panel-2); padding: 0.05em 0.35em; border-radius: 6px; overflow-wrap: anywhere; }
+.misses li { margin-bottom: 0.5em; }
+.misses li div { margin-top: 0.15em; }
+.cheat dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 0.3em 0.8em; margin: 0.3em 0 0; }
+.cheat dt { margin: 0; }
+.cheat dd { margin: 0; color: var(--ink-soft); }
+.learnedlog ul { padding-left: 1.1em; margin: 0.2em 0 0.8em; }
+.learnedlog li { margin-bottom: 0.3em; }
+#ez-final small { font-weight: 500; color: var(--ink-soft); }
+@media (max-width: 600px) {
+  .cheat dl { grid-template-columns: minmax(0, 1fr); }
+  .cheat dd { margin-bottom: 0.35em; }
+}
 
 /* ------------------------------------------------------------ settings */
 .setting { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0.6em 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }

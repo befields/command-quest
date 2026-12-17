@@ -41,6 +41,7 @@ const ch = challengeMaker(MAN);
 
 const LEVEL1: Level = {
   id: 'w4-l1', name: 'Mossy Gate', subtitle: 'Find it by name, find it by type', seconds: 9,
+  vary: { 'map.txt': ['map.txt', 'chart.txt', 'route.txt'], 'supplies.txt': ['supplies.txt', 'rations.txt', 'gear.txt'], camp: ['camp', 'base', 'den'] }, shuffle: [[1, 2, 3], [4, 5]],
   fs: WOODS, cwd: W,
   pickups: [{ before: 2, kind: 'coffee' }, { before: 4, kind: 'tab' }],
   enemies: [
@@ -55,6 +56,7 @@ const LEVEL1: Level = {
 
 const LEVEL2: Level = {
   id: 'w4-l2', name: 'Thicket', subtitle: 'Narrow the search', seconds: 7.5,
+  vary: { camp: ['camp', 'base', 'den'] }, shuffle: [[1, 2, 3, 4], [5, 6]],
   fs: {
     ...WOODS,
     [`${W}/camp/shared.txt`]: { content: 'anyone may write here\n', mode: 0o666 },
@@ -78,6 +80,7 @@ const LEVEL2: Level = {
 
 const LEVEL3: Level = {
   id: 'w4-l3', name: 'Lantern Grove', subtitle: 'Search inside the files, then act on them', seconds: 6.2,
+  vary: { trail: ['trail', 'track', 'route'] }, shuffle: [[1, 2, 3], [4, 5]],
   fs: WOODS, cwd: W,
   pickups: [{ before: 0, kind: 'man' }, { before: 2, kind: 'coffee' }, { before: 4, kind: 'sudo' }],
   enemies: [
@@ -92,6 +95,7 @@ const LEVEL3: Level = {
 
 const BOSS: Level = {
   id: 'w4-boss', name: 'The Bramble Hoarder', subtitle: 'Boss: two rounds, several commands on one timer', seconds: 5, boss: true,
+  vary: { 'old.example.lab': ['old.example.lab', 'legacy.example.lab', 'retired.example.lab'] },
   fs: {
     ...WOODS,
     [`${W}/camp/stew.tmp`]: 'half a stew\n',
@@ -125,6 +129,23 @@ export const WORLD4: WorldDef = {
   n: 4, id: 'w4', name: "Seeker's Woods", skill: 'finding things: find, grep -r',
   tagline: 'Track down lost files and the lines inside them.',
   levels: [LEVEL1, LEVEL2, LEVEL3, BOSS], man: MAN,
+  learn: ['Find files by name, case, type, size, owner and permissions with find', 'Narrow a search with -maxdepth, ! (not) and -o (or)', 'Search inside files with grep -r, and act on what find found with -exec and -delete'],
+  canNow: [
+    { cmds: ['find'], text: 'find files by name (-name, -iname), type (-type f, -type d), size, owner or permissions' },
+    { cmds: ['grep'], text: 'search every file below a folder for a word with grep -r, names only with -l' },
+    { cmds: ['wc'], text: 'count what find found with | wc -l, and act on it with -exec or -delete' },
+  ],
+  cheat: [
+    ['find . -name \'*.log\'', 'files named like *.log below here (quote the pattern)'],
+    ['find . -iname \'*.jpg\'', 'the same, whatever the case of the letters'],
+    ['find . -type f · -type d', 'regular files only · folders only'],
+    ['find . -size +2k · -user <name> · -perm -002', 'bigger than 2 KiB · owned by a user · anyone may write'],
+    ['find . -maxdepth 1 -type d', 'only the folders right here'],
+    ['find . ! -name \'*.txt\' · -name a -o -name b', 'not matching · either one'],
+    ['grep -r <word> . · grep -rl <word> .', 'every matching line below here · just the file names'],
+    ['find . -name \'*.tmp\' -delete', 'delete what it found (-delete goes last)'],
+    ['find . -name \'*.conf\' -exec grep -l port {} +', 'run a command on what it found'],
+  ],
   clear: { title: "0. Seeker's Woods is found.", text: 'The Bramble Hoarder is untangled. You found files by name, type, size, owner and permissions with find, searched inside them with grep -r, and acted on what you found with -exec and -delete. Next, in Service Harbor: keep the services running and the software installed (systemctl, dnf).' },
   free: { hint: "Try anything: `find . -name '*.log'`, `find . -type d`, `find . -size +2k`, `grep -rn lantern .`, `find . -name '*.conf' -exec grep -l port {} +`…", note: "A fresh copy of Seeker's Woods. Pick a challenge on the left any time." },
 };

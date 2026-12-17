@@ -38,6 +38,7 @@ const BASE: FsSpec = {
 // ---------------------------------------------------------------- Level 1: reading the locks
 const LEVEL1: Level = {
   id: 'w3-l1', name: 'Trailhead Locks', subtitle: 'Who am I? Who may do what?', seconds: 9,
+  vary: { 'deploy.sh': ['deploy.sh', 'setup.sh', 'launch.sh'], summit: ['summit', 'ridge', 'cairn'] }, shuffle: [[0, 1, 2], [3, 4], [5, 6]],
   fs: {
     ...BASE,
     '/home/op/notes.txt': 'Trail notes\n- r is read, w is write, x is run\n- owner, group, others: three sets of rwx\n',
@@ -53,7 +54,7 @@ const LEVEL1: Level = {
     { kind: 'w3-mirror', name: 'Foggy Mirror', blurb: 'It forgot whose face it shows.', rounds: [[ch({ id: 'w3-whoami', tier: 1, prompt: 'Type: whoami', answers: ['whoami', 'id -un', 'id -u -n', 'echo $USER'], goal: { output: 'text', match: 'exact' }, pattern: 'whoami', explain: 'whoami prints the user your commands run as. Here that is op, an ordinary user.' })]] },
     { kind: 'w3-beetle', name: 'Badge Beetle', blurb: 'Carries an ID card nobody can read.', rounds: [[ch({ id: 'w3-id', tier: 1, prompt: 'Type: id', answers: ['id', 'id op', 'id $USER', 'id "$USER"'], goal: { output: 'text', match: 'exact' }, pattern: 'id', explain: 'id shows your user number (uid), your main group (gid) and every group you belong to: op and wheel.' })]] },
     { kind: 'w3-goblin', name: 'Lock Goblin', blurb: 'Hangs little padlocks on every file.', rounds: [[ch({ id: 'w3-ls-l', tier: 1, prompt: 'Type: ls -l', answers: ['ls -l', 'ls -l .', 'ls -lh', 'ls -l /home/op'], goal: { output: 'list', long: true }, pattern: 'ls -l', explain: '-rw-r--r-- reads as: a file (-), then rwx for the owner, the group and everyone else. A dash means "not allowed".' })]] },
-    { kind: 'w3-trio', name: 'Roped Trio', blurb: 'Three snowballs tied together, like a group.', rounds: [[ch({ id: 'w3-id-gn', tier: 2, prompt: 'bash: show just the names of your groups', answers: ['id -Gn', 'id -nG', 'id -G -n', 'id --groups --name'], goal: { output: 'text', match: 'exact' }, pattern: 'id -Gn', explain: 'id -G lists your groups, -n prints names instead of numbers. Being in wheel is what lets op use sudo on Fedora.' })]] },
+    { kind: 'w3-trio', name: 'Roped Trio', blurb: 'Three snowballs tied together, like a group.', rounds: [[ch({ id: 'w3-id-gn', tier: 2, prompt: 'bash: show just the names of your groups', answers: ['id -Gn', 'id -nG', 'id -G -n', 'id --groups --name'], goal: { output: 'text', match: 'exact' }, pattern: 'id -Gn', explain: 'id -G lists your groups, -n prints names instead of numbers. Being in wheel is what lets op use sudo on Fedora and RHEL.' })]] },
     { kind: 'w3-script', name: 'Sleepy Script', blurb: 'A script that can\'t wake up and run.', rounds: [[ch({ id: 'w3-ls-deploy', tier: 2, prompt: 'bash: long-list deploy.sh', answers: ['ls -l deploy.sh', 'ls -l ./deploy.sh', 'ls -lh deploy.sh', 'ls -l ~/deploy.sh'], goal: { output: 'list', long: true }, pattern: 'ls -l <file>', explain: 'rw-r--r-- has no x anywhere, so nobody may run deploy.sh yet. In octal that is 644: r=4, w=2, x=1, added up per set.' })]] },
     { kind: 'w3-pane', name: 'Frost Pane', blurb: 'Ices over the system folders so you can\'t see who owns them.', rounds: [[ch({ id: 'w3-ls-srv', tier: 3, prompt: 'List /srv in long format and see who owns what is there', answers: ['ls -l /srv', 'ls -l /srv/', 'ls -lh /srv', 'ls -la /srv'], goal: { output: 'list', long: true }, pattern: 'ls -l <folder>', explain: 'summit belongs to root and its mode is rwx------ (700): only root may look inside.' })]] },
     { kind: 'w3-gatekeeper', name: 'Keyless Gatekeeper', blurb: 'Guards a folder you may see but not enter.', rounds: [[ch({ id: 'w3-ls-ld', tier: 3, prompt: 'Show the details of the folder /srv/summit itself, not what is inside', answers: ['ls -ld /srv/summit', 'ls -ld /srv/summit/', 'ls -l -d /srv/summit', 'ls -dl /srv/summit', 'ls --directory -l /srv/summit'], goal: { output: 'list', long: true }, pattern: 'ls -ld <folder>', explain: 'ls -d lists the folder itself. You can always read a folder\'s own lock; ls -l /srv/summit would say Permission denied.' })]] },
@@ -63,6 +64,7 @@ const LEVEL1: Level = {
 // ---------------------------------------------------------------- Level 2: chmod
 const LEVEL2: Level = {
   id: 'w3-l2', name: 'Switchback Gates', subtitle: 'chmod: change who may read, write and run', seconds: 7.5,
+  vary: { 'deploy.sh': ['deploy.sh', 'setup.sh', 'launch.sh'], 'diary.txt': ['diary.txt', 'journal.txt', 'private.txt'], 'map.txt': ['map.txt', 'route.txt', 'plan.txt'], 'notes.txt': ['notes.txt', 'readme.txt', 'list.txt'], 'hello.sh': ['hello.sh', 'greet.sh', 'wave.sh'] }, shuffle: [[2, 3, 4]],
   fs: {
     ...BASE,
     '/home/op/deploy.sh': '#!/bin/bash\necho deployed\n',
@@ -86,6 +88,7 @@ const LEVEL2: Level = {
 // ---------------------------------------------------------------- Level 3: root ridge
 const LEVEL3: Level = {
   id: 'w3-l3', name: 'Root Ridge', subtitle: 'sudo, chown, chgrp and sudo tee', seconds: 6.2,
+  vary: { 'team.txt': ['team.txt', 'crew.txt', 'staff.txt'], 'app.conf': ['app.conf', 'site.conf', 'main.conf'], 'key.txt': ['key.txt', 'token.txt', 'code.txt'], vault: ['vault', 'safe', 'locker'] }, shuffle: [[0, 1, 2]],
   fs: {
     ...BASE,
     '/home/op/team.txt': 'Rope team: op, deploy, web\n',
@@ -110,6 +113,7 @@ const LEVEL3: Level = {
 // ---------------------------------------------------------------- Boss: the Root Troll
 const BOSS: Level = {
   id: 'w3-boss', name: 'The Root Troll', subtitle: 'Boss: three rounds, several commands on one timer', seconds: 5, boss: true,
+  vary: { 'peak.conf': ['peak.conf', 'gate.conf', 'pass.conf'] },
   fs: {
     ...BASE,
     '/opt/peak': { dir: true, owner: 'root' },
@@ -144,6 +148,23 @@ export const WORLD3: WorldDef = {
   n: 3, id: 'w3', name: 'Permission Peak', skill: 'users and permissions: whoami, id, ls -l, chmod, chown, chgrp, sudo',
   tagline: 'Read the rwx locks and decide who may do what.',
   levels: [LEVEL1, LEVEL2, LEVEL3, BOSS], man: MAN,
+  learn: ['Read who may do what: whoami, id, ls -l and its permission letters', 'Change permissions with chmod, in octal (600, 755) and symbolic (u+x, go-w) forms', 'Use sudo carefully: chown, chgrp and sudo tee for files root owns'],
+  canNow: [
+    { cmds: ['whoami', 'id', 'ls'], text: 'read a file\'s owner, group and permission letters with ls -l, and your own groups with id' },
+    { cmds: ['chmod'], text: 'change permissions with chmod, in octal (600, 755) or symbolic (u+x, go-w) form, and run a script with ./' },
+    { cmds: ['sudo', 'chown', 'chgrp', 'tee'], text: 'borrow root with sudo to change an owner (chown, chgrp) or write a root file with sudo tee' },
+  ],
+  cheat: [
+    ['whoami · id · id -Gn', 'your user · user, groups and numbers · just your group names'],
+    ['ls -l <file> · ls -ld <folder>', 'owner, group and permissions · of the folder itself'],
+    ['rwx = 4+2+1', 'read, write, run; one digit each for owner, group, others'],
+    ['chmod 600 <file> · chmod 755 <file>', 'only you read and write · everyone reads and runs, only you write'],
+    ['chmod u+x · go-w · a+r', 'you may run · group and others can\'t write · everyone may read'],
+    ['./script.sh', 'run a script from this folder (it needs the x bit)'],
+    ['sudo <cmd> · sudo -u <user> <cmd>', 'run as root · run as another user'],
+    ['sudo chown <user>:<group> <file>', 'give a file to a user and group'],
+    ['echo <text> | sudo tee -a <file>', 'add a line to a file root owns (sudo echo > would fail)'],
+  ],
   clear: { title: '0. Permission Peak is secured.', text: 'The Root Troll handed back root\'s keys. You read locks with ls -l and id, changed them with chmod, gave files away with chown and chgrp, and wrote root\'s files the right way with sudo tee. Next: Seeker\'s Woods, where find and grep -r track down any file.' },
   free: { hint: 'Try anything: `ls -l`, `id`, `chmod +x deploy.sh`, `./deploy.sh`, `sudo cat /srv/summit/flag.txt`, `sudo chown web notes.txt`…', note: 'A fresh copy of Permission Peak\'s trailhead files. Pick a challenge on the left any time.' },
 };

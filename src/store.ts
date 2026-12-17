@@ -74,3 +74,20 @@ export function saveProgress(p: Progress) { write(KEY_PROGRESS, p); }
 
 const clamp01 = (n: unknown) => (typeof n === 'number' && isFinite(n) ? Math.min(1, Math.max(0, n)) : 0.6);
 const num = (n: unknown) => (typeof n === 'number' && isFinite(n) ? Math.max(0, Math.min(3, Math.floor(n))) : 0);
+
+// ------------------------------------------------------------------ what you've learned
+/** Every command you have beaten an enemy with: the form you typed and the line that explains it. */
+export interface LearnedEntry { w: string; form: string; text: string; n: number }
+const KEY_LEARNED = 'command-quest.learned';
+export function loadLearned(): Record<string, LearnedEntry> {
+  const raw = read<Record<string, LearnedEntry>>(KEY_LEARNED);
+  const out: Record<string, LearnedEntry> = {};
+  for (const [id, e] of Object.entries(raw)) if (e && typeof e.form === 'string' && typeof e.text === 'string' && typeof e.w === 'string') out[id] = { w: e.w, form: e.form.slice(0, 200), text: e.text.slice(0, 400), n: num1(e.n) };
+  return out;
+}
+export function addLearned(id: string, w: string, form: string, text: string) {
+  const all = loadLearned();
+  all[id] = { w, form, text, n: (all[id]?.n ?? 0) + 1 };
+  write(KEY_LEARNED, all);
+}
+const num1 = (n: unknown) => (typeof n === 'number' && isFinite(n) ? Math.max(1, Math.floor(n)) : 1);

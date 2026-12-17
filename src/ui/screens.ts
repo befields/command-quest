@@ -7,17 +7,17 @@ import { WORLDS, allChallenges } from '../game/worlds.ts';
 import { Shell } from '../shell/shell.ts';
 import { judge } from '../shell/judge.ts';
 import type { Settings, Progress, Mode } from '../store.ts';
-import { worldOpen } from '../store.ts';
+import { worldOpen, loadLearned } from '../store.ts';
 
 // ------------------------------------------------------------------ title
-export function titleScreen(o: { settings: Settings; progress: Progress; world: number; onWorld: (i: number) => void; onPlay: (level: number) => void; onPractice: () => void; onSettings: () => void; onHelp: () => void; onMode: (m: Mode) => void }): HTMLElement {
+export function titleScreen(o: { settings: Settings; progress: Progress; world: number; onWorld: (i: number) => void; onPlay: (level: number) => void; onPractice: () => void; onSettings: () => void; onHelp: () => void; onMode: (m: Mode) => void; onFinal: () => void; onLearned: () => void }): HTMLElement {
   const mode = o.settings.mode;
   const W = WORLDS[o.world];
   const wp = o.progress.worlds[W.id];
   const last = W.levels.length - 1;
   const unlocked = Math.min(wp.unlocked[mode], last);
   const help = h('p', { class: 'modehelp', id: 'ez-modehelp' }, mode === 'easy'
-    ? `Easy: ${roundSeconds(W.levels[0], 1, true)} s per command to start, and the syntax pattern shows faintly behind your typing.`
+    ? `Easy: ${roundSeconds(W.levels[0], 1, true)} s per command to start, and the command to type shows faintly behind your typing until the goals start.`
     : `Expert: ${roundSeconds(W.levels[0], 1, false)} s per command to start, a little less each level. No hints unless you use a man page.`);
   const pill = h('div', { class: 'modepill', role: 'group', 'aria-label': 'Mode' },
     h('button', { 'aria-pressed': String(mode === 'easy'), onclick: () => o.onMode('easy') }, 'Easy'),
@@ -35,17 +35,22 @@ export function titleScreen(o: { settings: Settings; progress: Progress; world: 
   const levels = h('div', { class: 'levels' }, ...W.levels.map((L, i) => h('button', { class: 'btn', disabled: i > unlocked, 'aria-label': `${L.boss ? 'Boss' : `Level ${i + 1}`}: ${L.name}${i > unlocked ? ' (locked)' : ''}`, onclick: () => o.onPlay(i) },
     L.name, h('small', {}, `${L.boss ? 'Boss' : `Level ${i + 1}`}${o.progress.best[`${L.id}:${mode}`] ? ` · best ${o.progress.best[`${L.id}:${mode}`]} s` : i > unlocked ? ' · locked' : ''}`))));
   const resume = unlocked > 0 && !wp.done[mode];
+  const finalOpen = o.progress.worlds.w5.done.easy || o.progress.worlds.w5.done.expert;
+  const learnedN = Object.keys(loadLearned()).length;
   const card = h('div', { class: 'card panel' },
     officialLogo('rhlogo-title'),
     h('h1', { class: 'logo', 'aria-label': 'Command Quest' }, h('span', { class: 'w1' }, 'command'), h('span', { class: 'z' }, 'quest'), h('span', { class: 'cursor', 'aria-hidden': 'true' })),
-    h('p', { class: 'tagline' }, 'A typing adventure on the command line. ', h('span', { class: 'wskill' }, W.tagline)),
+    h('p', { class: 'tagline' }, 'Type real Linux commands, and learn what each one does and why.'),
     worlds,
     h('div', { class: 'row', style: 'justify-content:center' }, pill), help,
     h('button', { class: 'btn primary', id: 'ez-play', style: 'width:100%;font-size:1.15em', onclick: () => o.onPlay(resume ? unlocked : 0) },
       resume ? `Continue: ${W.levels[unlocked].name}` : `Play ${W.name}`, h('span', { class: 'kbd' }, 'Enter')),
+    h('div', { class: 'learn', id: 'ez-learn' }, h('b', {}, `In ${W.name} you'll learn to:`), h('ul', {}, ...W.learn.map((t) => h('li', {}, t)))),
     levels,
+    finalOpen ? h('button', { class: 'btn', id: 'ez-final', style: 'width:100%', onclick: o.onFinal }, 'Expert final: all five worlds', h('small', {}, o.progress.best.final ? ` · best ${o.progress.best.final} s` : ' · ten goals, Expert timers')) : null,
     h('div', { class: 'row', style: 'justify-content:center' },
       h('button', { class: 'btn', id: 'ez-practice', onclick: o.onPractice }, 'Practice room'),
+      h('button', { class: 'btn', id: 'ez-learned', onclick: o.onLearned }, `What you've learned${learnedN ? ` (${learnedN})` : ''}`),
       h('button', { class: 'btn', onclick: o.onHelp }, 'How to play'),
       h('button', { class: 'btn', id: 'ez-settings', onclick: o.onSettings }, 'Settings')),
     h('p', { class: 'muted', style: 'font-size:0.8em;margin-top:1em' }, 'Works offline. Nothing you type leaves this page.'),
@@ -97,11 +102,27 @@ export function helpBody(): Node[] {
     p('Walk the path. When an enemy steps out, read the prompt and type a command into the terminal before the clock runs out.'),
     p('Each good word you type (a command, an option, a file that exists) throws a glowing hit. Press `Enter` to run it: if it does the job, the enemy is done.'),
     p('Your command really runs, in a tiny pretend Linux. So `ls -a`, `ls -la` and `ls --all` all show hidden files. Any command that gets the job done wins.'),
-    p('A wrong command or a timeout sends you back to the start of the level, never the start of the game. You will see the accepted answers and the man page line.'),
-    p('Power-ups on the path: ☕ coffee (+3 s, `Alt+C`), ⇥ Tab (finishes the command name, `Tab`), 📖 man page (shows the syntax, `Alt+M`), 🛡 sudo shield (absorbs one miss by itself).'),
-    p('Prompts get harder: first "Type: `pwd`", then "bash: list files", then a goal to work out. Later worlds chain commands with `|`, save output with `>`, and borrow root with `sudo`.'),
-    p('`Esc` pauses. The Practice room has no timer and a free shell to try anything.'),
+    p('Miss once (a wrong command or a timeout) and the clock stops: a card says what happened and why and shows the syntax pattern, then the same enemy tries again. Miss it twice and you see the right answers, and the level starts again with other file names and a new order, so read each goal.'),
+    p('Whatever you missed comes back at the end of the level for one more try, with no second chance. Later worlds also bring back enemies from earlier worlds to review.'),
+    p('Power-ups on the path: ☕ coffee (+3 s, `Alt+C`), ⇥ Tab (finishes the command name, `Tab`), 📖 man page (shows the syntax, `Alt+M`), 🛡 sudo shield (when you miss the same enemy twice, it saves the level once).'),
+    p('Prompts get harder: first "Type: `pwd`", then "bash: list files", then a goal to work out. Later worlds chain commands with `|`, save output with `>`, and borrow root with `sudo`. In Easy, the command shows faintly behind your typing only while the prompt says "Type:".'),
+    p('Every world-clear card has a cheat sheet. Every command you beat goes into What you\'ve learned, on the title screen and in the pause menu. Clear Service Harbor to open the Expert final: ten goals from all five worlds.'),
+    p('`Esc` pauses (How to play is there too). The Practice room has no timer and a free shell to try anything.'),
   ];
+}
+
+/** What you've learned: every command you beat an enemy with, by world, and the cheat sheets of the worlds you cleared. */
+export function learnedBody(): Node[] {
+  const all = loadLearned();
+  const ids = Object.keys(all);
+  if (!ids.length) return [h('p', {}, 'Nothing yet. Every command you beat an enemy with is kept here, on this device only, with the line that explains it.')];
+  const out: Node[] = [h('p', { class: 'muted' }, `${ids.length} command${ids.length === 1 ? '' : 's'} so far, kept on this device only. The form is the one you typed.`)];
+  for (const w of WORLDS) {
+    const mine = ids.filter((id) => all[id].w === w.id);
+    if (!mine.length) continue;
+    out.push(h('h3', {}, `World ${w.n}: ${w.name}`), h('ul', { class: 'learned' }, ...mine.map((id) => h('li', {}, h('code', {}, all[id].form), ' ', h('span', { class: 'muted' }, rich(all[id].text))))));
+  }
+  return [h('div', { class: 'learnedlog', id: 'ez-learnedlog' }, ...out)];
 }
 
 // ------------------------------------------------------------------ practice room

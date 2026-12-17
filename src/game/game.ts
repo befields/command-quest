@@ -1,28 +1,40 @@
 // The level runner: walk the path, meet an enemy, type against the clock, throw a glowing hit for
-// each good token, finish with Enter. A wrong command or a timeout restarts the level (unless a
-// sudo shield absorbs it). Power-ups: coffee (+3 s), Tab completion, man page, sudo shield.
+// each good token, finish with Enter.
+// A miss (wrong command or timeout) stops the clock on a card that says what happened and why, with
+// the syntax pattern, and the same enemy tries again. A second miss on the same challenge shows the
+// standard answers and restarts the level with other file names and a new enemy order (a sudo shield
+// saves the level once instead). Every challenge missed comes back at the end of the level, under new
+// names; a comeback has no second try. Level 2 of Worlds 2-5 ends with two review enemies from earlier
+// worlds, and the Expert final asks ten goals from all five worlds on Expert timers.
+// Power-ups: coffee (+3 s), Tab completion, man page, sudo shield.
 import { Shell } from '../shell/shell.ts';
 import { judge, tokenHit, type Verdict } from '../shell/judge.ts';
 import { roughTokens } from '../shell/parse.ts';
 import { isValidOption } from '../shell/options.ts';
-import { roundSeconds, type Challenge, type Level, type PowerKind, type WorldDef } from './types.ts';
+import { roundSeconds, type Challenge, type Enemy, type Level, type PowerKind, type WorldDef } from './types.ts';
 import { WORLDS } from './worlds.ts';
+import { variantLevel, variantCount, stateBefore, shownAnswers, rng, type Rng } from './variant.ts';
+import { newRun, teachBlocks, type RunLog } from './teach.ts';
 import { officialLogo } from '../brand.ts';
 import type { World } from '../render/world.ts';
 import type { Audio } from '../audio/audio.ts';
 import { Terminal } from '../ui/terminal.ts';
 import { h, clear, rich } from '../ui/dom.ts';
 import type { Settings, Progress } from '../store.ts';
-import { worldOpen } from '../store.ts';
+import { worldOpen, addLearned } from '../store.ts';
 
-export type Phase = 'idle' | 'intro' | 'walk' | 'spawn' | 'combat' | 'between' | 'kill' | 'dead' | 'done' | 'world';
+export type Phase = 'idle' | 'intro' | 'walk' | 'spawn' | 'combat' | 'between' | 'kill' | 'missed' | 'dead' | 'done' | 'world' | 'review';
+/** One enemy on the path. A comeback, review or final enemy brings its own starting state. */
+export interface Encounter { enemy: Enemy; start?: () => Shell; tag?: 'comeback' | 'review' | 'final'; w?: string }
+/** A missed challenge waiting to come back: where it is from, so it can be rebuilt under other names. */
+interface Pending { src: Level; id: string; w: string }
 type Inv = Record<PowerKind, number>;
 const EMPTY_INV: Inv = { coffee: 0, tab: 0, man: 0, sudo: 0 };
 const POW: Record<PowerKind, { icon: string; label: string; key: string; help: string }> = {
   coffee: { icon: '☕', label: 'Coffee', key: 'Alt+C', help: 'Coffee: +3 seconds on the clock.' },
   tab: { icon: '⇥', label: 'Tab', key: 'Tab', help: 'Tab completion: press Tab to finish the command name.' },
   man: { icon: '📖', label: 'man', key: 'Alt+M', help: 'man page: shows the syntax pattern for this enemy.' },
-  sudo: { icon: '🛡', label: 'sudo', key: 'auto', help: 'sudo shield: absorbs one miss automatically.' },
+  sudo: { icon: '🛡', label: 'sudo', key: 'auto', help: 'sudo shield: when you miss the same enemy twice, it saves the level once.' },
 };
 
 export interface GameHooks {
@@ -34,6 +46,8 @@ export interface GameHooks {
   /** switch the island, music and title to another world */
   setWorld: (i: number) => void;
   fast: boolean;
+  /** fixed random seed (tests: #seed=N) */
+  seed?: number;
 }
 
 export class Game {
@@ -66,6 +80,17 @@ export class Game {
   private toastEl: HTMLDivElement | null = null;
   private toastTimer = 0;
   private timers: number[] = [];
+  /** the level as written, and the enemies of this attempt (variant, review, comebacks) */
+  private base: Level = WORLDS[0].levels[0];
+  plan: Encounter[] = [];
+  /** attempts at this level since it was reached (0 = as written) */
+  attempt = 0;
+  /** misses per challenge id in this attempt */
+  private tries = new Map<string, number>();
+  private pending: Pending[] = [];
+  final = false;
+  run: RunLog = newRun();
+  private random: Rng;
 
   private world: World;
   private audio: Audio;
@@ -81,31 +106,84 @@ export class Game {
     this.term.input.addEventListener('keydown', (e) => this.onKey(e));
     this.term.input.addEventListener('input', (e) => this.onInput(e as InputEvent));
     world.onPickup = (k) => this.pickup(k);
+    this.random = rng(hooks.seed ?? ((Date.now() ^ (performance.now() * 1000)) >>> 0));
   }
 
-  get easy() { return this.hooks.settings().mode === 'easy'; }
+  /** Easy timers and hints; never in the Expert final. */
+  get easy() { return this.hooks.settings().mode === 'easy' && !this.final; }
   get wdef(): WorldDef { return WORLDS[this.worldIdx]; }
-  get enemy() { return this.level.enemies[this.enemyIdx]; }
+  get encounter(): Encounter { return this.plan[this.enemyIdx]; }
+  get enemy() { return this.encounter.enemy; }
   get round(): Challenge[] { return this.enemy.rounds[this.roundIdx]; }
   get challenge(): Challenge { return this.round[this.chIdx]; }
   private later(ms: number, f: () => void) { const id = window.setTimeout(f, this.hooks.fast ? Math.min(ms, 160) : ms); this.timers.push(id); }
   private cancelTimers() { for (const t of this.timers) clearTimeout(t); this.timers = []; }
 
   // ------------------------------------------------------------------ levels
-  /** Start level i of world w (the world stays the same when w is left out). */
+  /** Start level i of world w (the world stays the same when w is left out). A retry gets other names and order. */
   startLevel(i: number, opts: { fresh?: boolean; retry?: boolean; world?: number } = {}) {
     if (opts.world !== undefined && opts.world !== this.worldIdx) { this.worldIdx = opts.world; this.hooks.setWorld(opts.world); }
+    this.final = false;
+    if (opts.fresh) { this.carried = { ...EMPTY_INV }; this.misses = 0; this.deaths = 0; this.run = newRun(); }
+    this.attempt = opts.retry ? this.attempt + 1 : 0;
+    this.base = this.wdef.levels[i];
+    // a retry never goes back to the names as written: it cycles through the other variants
+    const count = variantCount(this.base);
+    const level = this.attempt ? variantLevel(this.base, count > 1 ? 1 + ((this.attempt - 1) % (count - 1)) : 0, this.random) : this.base;
+    const plan: Encounter[] = level.enemies.map((enemy) => ({ enemy }));
+    if (i === 1 && this.worldIdx > 0) plan.push(...this.reviewEncounters(2));
+    this.begin(i, level, plan, opts.retry ?? false);
+  }
+
+  /** The Expert final: ten goals from all five worlds, two each, on Expert timers. */
+  startFinal(opts: { retry?: boolean } = {}) {
+    if (!opts.retry) { this.carried = { ...EMPTY_INV }; this.misses = 0; this.deaths = 0; this.run = newRun(); }
+    this.final = true;
+    this.attempt = opts.retry ? this.attempt + 1 : 0;
+    const plan: Encounter[] = [];
+    for (const w of WORLDS) plan.push(...this.pick(WORLDS.filter((x) => x === w), 2, 3, 'final'));
+    const level: Level = { id: 'final', name: 'The Expert Final', subtitle: 'Ten goals from all five worlds, on Expert timers, with no hints', seconds: 6.5, fs: {}, cwd: '/home/op', enemies: plan.map((e) => e.enemy), pickups: [{ before: 3, kind: 'coffee' }, { before: 6, kind: 'sudo' }] };
+    this.base = level;
+    this.begin(3, level, plan, opts.retry ?? false);
+  }
+
+  /** n random challenges (tier at least minTier) from these worlds, each with its own starting state. */
+  private pick(worlds: WorldDef[], n: number, minTier: number, tag: 'review' | 'final'): Encounter[] {
+    const pool: { w: WorldDef; L: Level; id: string }[] = [];
+    for (const w of worlds) for (const L of w.levels) for (const e of L.enemies) for (const r of e.rounds) for (const c of r) if (c.tier >= minTier) pool.push({ w, L, id: c.id });
+    const out: Encounter[] = [];
+    const usedWorlds = new Set<string>();
+    while (out.length < n && pool.length) {
+      // prefer a world not used yet, so a review mixes worlds
+      const fresh = pool.filter((p) => !usedWorlds.has(p.w.id));
+      const from = fresh.length ? fresh : pool;
+      const it = from[Math.floor(this.random() * from.length)];
+      pool.splice(pool.indexOf(it), 1);
+      usedWorlds.add(it.w.id);
+      const lv = variantLevel(it.L, Math.floor(this.random() * variantCount(it.L)));
+      const st = stateBefore(lv, it.id);
+      const label = tag === 'review' ? `Review from World ${it.w.n}, ${it.w.name}.` : `From World ${it.w.n}, ${it.w.name}.`;
+      out.push({ enemy: { kind: st.enemy.kind, name: st.enemy.name, blurb: label, rounds: [[st.challenge]] }, start: () => st.shell.clone(), tag, w: it.w.id });
+      this.sources.set(st.challenge.id, it.L);
+    }
+    return out;
+  }
+  /** Where review and final challenges come from (for their comebacks). */
+  private sources = new Map<string, Level>();
+  private reviewEncounters(n: number) { return this.pick(WORLDS.slice(0, this.worldIdx), n, 2, 'review'); }
+
+  private begin(i: number, level: Level, plan: Encounter[], retry: boolean) {
     this.cancelTimers();
     this.closeLayer();
-    if (opts.fresh) { this.carried = { ...EMPTY_INV }; this.misses = 0; this.deaths = 0; }
-    this.levelIdx = i; this.level = this.wdef.levels[i];
-    this.shell = Shell.fromSpec(this.level.fs, this.level.cwd, this.level.system);
+    this.levelIdx = i; this.level = level; this.plan = plan;
+    this.tries = new Map(); this.pending = [];
+    this.shell = Shell.fromSpec(level.fs, level.cwd, level.system);
     this.enemyIdx = 0; this.roundIdx = 0; this.chIdx = 0;
     this.inv = { ...this.carried };
     this.world.removeEnemy(); this.world.fx.clear();
     this.world.placeHero(this.world.levelStartU(i));
-    const n = this.level.enemies.length;
-    this.world.setPickups(this.level.pickups.map((p) => ({ u: this.world.pickupU(i, p.before, n), kind: p.kind })));
+    const n = level.enemies.length;
+    this.world.setPickups(level.pickups.map((p) => ({ u: this.world.pickupU(i, p.before, n), kind: p.kind })));
     this.world.setMode('walk');
     document.getElementById('stage')?.classList.remove('dead');
     this.audio.setIntensity(0);
@@ -114,15 +192,21 @@ export class Game {
     this.renderHud();
     this.levelStart = performance.now();
     this.phase = 'intro';
-    const L = this.level;
+    const L = level;
+    const showLearn = !retry && (this.final || i === 0);
+    const kicker = this.final ? 'Expert final · all five worlds' : `World ${this.wdef.n} · ${this.wdef.name} · ${L.boss ? 'Boss' : `Level ${i + 1}`}`;
+    const extra = plan.length - L.enemies.length;
     const card = h('div', { class: 'card panel intro' },
-      h('div', { class: 'kicker' }, `World ${this.wdef.n} · ${this.wdef.name} · ${L.boss ? 'Boss' : `Level ${i + 1}`}`),
+      h('div', { class: 'kicker' }, kicker),
       h('h2', {}, L.name), h('p', { class: 'muted' }, L.subtitle),
-      h('p', {}, opts.retry ? 'Back at the start of the level. You have got this.' : `${L.enemies.length === 1 ? 'One enemy' : `${L.enemies.length} enemies`} · ${roundSeconds(L, 1, this.easy)} s per command${this.easy ? ' (Easy)' : ' (Expert)'}`),
+      showLearn ? h('div', { class: 'learn', id: 'ez-intro-learn' }, h('b', {}, this.final ? 'This checks that you can:' : 'In this world you\'ll learn to:'),
+        h('ul', {}, ...(this.final ? ['recall the right command and flags for a goal, with no hints', 'do it in any of the five worlds, from files to services'] : this.wdef.learn).map((t) => h('li', {}, t)))) : null,
+      h('p', {}, retry ? 'Back at the start of the level, with other names and a new order: read each goal again.' : `${plan.length === 1 ? 'One enemy' : `${plan.length} enemies`}${extra > 0 ? ` (the last ${extra} from earlier worlds)` : ''} · ${roundSeconds(L, 1, this.easy)} s per command${this.easy ? ' (Easy)' : ' (Expert)'}`),
       h('div', { class: 'row', style: 'justify-content:center;margin-top:0.8em' }, h('button', { class: 'btn primary', onclick: () => this.go() }, 'Go ', h('span', { class: 'kbd' }, 'Enter'))));
-    this.showLayer(card, true);
-    // the card moves on by itself after a moment (in #fast=1 test runs it waits for Enter, so checks never race it)
-    if (!this.hooks.fast) this.later(opts.retry ? 1400 : 2600, () => { if (this.phase === 'intro') this.go(); });
+    this.showLayer(card, !showLearn);
+    // the card moves on by itself after a moment, except when it lists what you'll learn (in #fast=1
+    // test runs it always waits for Enter, so checks never race it)
+    if (!this.hooks.fast && !showLearn) this.later(retry ? 1800 : 2600, () => { if (this.phase === 'intro') this.go(); });
   }
 
   private go() {
@@ -135,9 +219,17 @@ export class Game {
     this.phase = 'walk';
     this.world.setMode('walk');
     this.audio.setIntensity(0);
-    const n = this.level.enemies.length;
-    this.world.walkTo(this.world.encounterU(this.levelIdx, this.enemyIdx, n), () => this.spawn());
+    this.world.walkTo(this.posFor(this.enemyIdx), () => this.spawn());
     this.renderHud();
+  }
+
+  /** Where the hero meets enemy i: the level's own enemies are spread along its stretch; review and
+   *  comeback enemies stand a little further on each. */
+  private posFor(i: number) {
+    const n = this.level.enemies.length;
+    if (i < n) return this.world.encounterU(this.levelIdx, i, n);
+    const last = this.world.encounterU(this.levelIdx, n - 1, n), end = this.world.encounterU(this.levelIdx, 0, 1) + 0.025;
+    return Math.min(end, last + (end - last) * (1 - 0.6 ** (i - n + 1)));
   }
 
   private spawn() {
@@ -151,6 +243,8 @@ export class Game {
     this.world.setMode('combat');
     this.audio.setIntensity(1);
     this.roundIdx = 0;
+    const st = this.encounter.start;
+    if (st) this.shell = st();
     this.startRound();
     this.combat.classList.add('up');
     this.later(60, () => { if (this.phase === 'combat') this.term.focus(); });
@@ -166,8 +260,12 @@ export class Game {
 
   private showChallenge() {
     const c = this.challenge;
-    const step = this.round.length > 1 ? `Command ${this.chIdx + 1} of ${this.round.length}${this.enemy.rounds.length > 1 ? ` · Round ${this.roundIdx + 1} of ${this.enemy.rounds.length}` : ''}` : `Enemy ${this.enemyIdx + 1} of ${this.level.enemies.length}`;
-    this.term.setChallenge(c, this.enemy.name, this.enemy.blurb, step, this.easy);
+    const tag = this.encounter.tag;
+    const step = this.round.length > 1 ? `Command ${this.chIdx + 1} of ${this.round.length}${this.enemy.rounds.length > 1 ? ` · Round ${this.roundIdx + 1} of ${this.enemy.rounds.length}` : ''}`
+      : tag === 'comeback' ? 'Comeback: no second try' : tag === 'review' ? 'Review' : `Enemy ${this.enemyIdx + 1} of ${this.plan.length}`;
+    // Easy's faint pattern only helps with typing a shown command (tier 1); from tier 2 on you recall it
+    this.term.setChallenge(c, this.enemy.name, this.enemy.blurb, step, this.easy && c.tier === 1 && !tag);
+    if (this.tries.get(c.id) && tag !== 'comeback') this.term.showHelp(c);
     this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
     this.term.setTime(this.timeLeft, this.timeTotal);
     this.hitTokens.clear();
@@ -222,6 +320,7 @@ export class Game {
     this.lastVerdict = v;
     this.term.echo(line, v.result.lines);
     if (v.win) {
+      this.learned(c, line);
       this.checkTokens(`${line} `, true);
       this.shell = v.expected;
       this.term.setPs1(this.shell.promptPath(), this.shell.hostname());
@@ -255,20 +354,66 @@ export class Game {
     this.miss(v.reason, v);
   }
 
+  /** Note a beaten challenge in the run and in the persistent "what you've learned" log. */
+  private learned(c: Challenge, line: string) {
+    const w = this.encounter.w ?? this.wdef.id;
+    this.run.kills.set(c.id, { id: c.id, w, prompt: c.prompt, answer: line, explain: c.explain, commands: c.commands });
+    addLearned(c.id, w, line, c.explain);
+  }
+
   private miss(reason: string, v: Verdict | null) {
     this.misses++;
     this.audio.play('miss');
     this.term.shake();
-    if (this.inv.sudo > 0) {
-      this.inv.sudo--;
-      this.audio.play('shield');
-      if (!v) this.timeLeft = Math.max(this.timeLeft, this.timeTotal * 0.5);
-      this.toast(h('span', {}, h('b', {}, '🛡 sudo shield absorbed the miss. '), reason), 3200);
-      this.term.set('');
-      this.renderHud();
-      return;
-    }
+    const c = this.challenge;
+    const typed = v ? this.term.last : '';
+    const w = this.encounter.w ?? this.wdef.id;
+    const prev = this.run.misses.get(c.id);
+    // the latest miss of this goal, so the typed command, the reason and the right answer use the same file names
+    this.run.misses.set(c.id, { id: c.id, w, prompt: c.prompt, typed, reason, right: c.answers[0], explain: c.explain, commands: c.commands, count: (prev?.count ?? 0) + 1 });
+    // it comes back at the end of the level, under other names
+    if (!this.pending.some((p) => p.id === c.id)) this.pending.push({ src: this.sources.get(c.id) ?? this.base, id: c.id, w });
+    const n = (this.tries.get(c.id) ?? 0) + 1;
+    this.tries.set(c.id, n);
+    if (n === 1) { this.missCard(reason, v, false); return; }
+    if (this.inv.sudo > 0) { this.inv.sudo--; this.audio.play('shield'); this.renderHud(); this.missCard(reason, v, true); return; }
     this.die(reason, v);
+  }
+
+  /** The card after a miss: what happened and why, the pattern, and the same enemy again. The clock is stopped. */
+  private missCard(reason: string, v: Verdict | null, shield: boolean) {
+    this.phase = 'missed';
+    this.audio.setIntensity(0);
+    this.lowerTerminal();
+    const c = this.challenge;
+    const typed = v ? v.result : null;
+    const card = h('div', { class: 'card panel', role: 'alertdialog', 'aria-labelledby': 'ez-miss-h', id: 'ez-misscard' },
+      h('h2', { class: 'deathhead', id: 'ez-miss-h' }, shield ? '🛡 The sudo shield caught it' : v ? (v.result.code ? `Not yet: exit status ${v.result.code}` : 'It ran, but missed the goal') : 'Time ran out'),
+      h('p', { class: 'why' }, h('b', {}, 'What happened: '), reason),
+      h('p', { class: 'muted' }, 'The goal: ', rich(c.prompt.replace(/^Type:\s*(.*)$/, 'type `$1`').replace(/^bash:\s*/, ''))),
+      typed ? h('div', { class: 'termbox', 'aria-label': 'What you typed and what it printed' }, h('div', { class: 'cmd' }, `$ ${this.term.last}`), ...typed.lines.slice(0, 8).map((l) => h('div', { class: l.err ? 'err' : '' }, l.text || ' '))) : null,
+      h('p', { class: 'manline' }, `Pattern: ${c.pattern}`),
+      ...c.man.map((m) => h('p', { class: 'manline' }, `man: ${m}`)),
+      h('p', {}, shield ? 'It saved the level: try this one once more. It also comes back at the end of the level.' : 'Read the pattern, then try the same enemy again. The clock starts over. It also comes back at the end of the level.'),
+      h('div', { class: 'row', style: 'margin-top:1em' },
+        h('button', { class: 'btn primary', id: 'ez-again', onclick: () => this.again() }, 'Try again ', h('span', { class: 'kbd' }, 'Enter')),
+        h('button', { class: 'btn', onclick: () => this.endRun() }, 'End run')));
+    this.showLayer(card, false);
+    (card.querySelector('#ez-again') as HTMLButtonElement | null)?.focus();
+  }
+
+  /** Back to the same challenge after a miss card, with a full clock and the same files. */
+  again() {
+    if (this.phase !== 'missed') return;
+    this.closeLayer();
+    this.phase = 'combat';
+    this.world.setMode('combat');
+    this.audio.setIntensity(1);
+    this.timeLeft = this.timeTotal;
+    this.lastTick = 99;
+    this.showChallenge();
+    this.combat.classList.add('up');
+    this.later(60, () => { if (this.phase === 'combat') this.term.focus(); });
   }
 
   private die(reason: string, v: Verdict | null) {
@@ -283,27 +428,61 @@ export class Game {
     const typed = v ? v.result : null;
     const card = h('div', { class: 'card panel', role: 'alertdialog', 'aria-labelledby': 'ez-dead-h' },
       h('h2', { class: 'deathhead', id: 'ez-dead-h' }, v ? (v.result.code ? `Exit status ${v.result.code}` : 'It ran, but missed the goal') : 'Time ran out'),
-      h('p', {}, `${this.enemy.name} got you. ${reason}`),
+      h('p', { class: 'why' }, `${this.enemy.name} got you. ${reason}`),
       h('p', { class: 'muted' }, 'The goal: ', rich(c.prompt.replace(/^Type:\s*(.*)$/, 'type `$1`').replace(/^bash:\s*/, ''))),
       typed ? h('div', { class: 'termbox', 'aria-label': 'What you typed and what it printed' }, h('div', { class: 'cmd' }, `$ ${this.term.last}`), ...typed.lines.slice(0, 8).map((l) => h('div', { class: l.err ? 'err' : '' }, l.text || ' '))) : null,
-      h('p', { style: 'margin-top:0.8em' }, h('b', {}, 'Accepted answers include:')),
-      h('ul', { class: 'answers' }, ...c.answers.map((a) => h('li', {}, h('code', {}, a)))),
+      h('p', { style: 'margin-top:0.8em' }, h('b', {}, 'Right answers:')),
+      h('ul', { class: 'answers' }, ...shownAnswers(c).map((a) => h('li', {}, h('code', {}, a)))),
+      h('p', {}, h('b', {}, 'Why: '), rich(c.explain)),
       h('p', { class: 'manline' }, `Pattern: ${c.pattern}`),
       ...c.man.map((m) => h('p', { class: 'manline' }, `man: ${m}`)),
+      h('p', { class: 'muted' }, this.final ? 'The final starts again with ten new goals.' : 'The level starts again with other file names and a new order, so read each goal.'),
       h('div', { class: 'row', style: 'margin-top:1em' },
-        h('button', { class: 'btn primary', id: 'ez-retry', onclick: () => this.retry() }, 'Try the level again ', h('span', { class: 'kbd' }, 'Enter')),
-        h('button', { class: 'btn', onclick: () => this.hooks.toTitle() }, 'Title')));
+        h('button', { class: 'btn primary', id: 'ez-retry', onclick: () => this.retry() }, this.final ? 'Try the final again ' : 'Try the level again ', h('span', { class: 'kbd' }, 'Enter')),
+        h('button', { class: 'btn', onclick: () => this.endRun() }, 'End run')));
     this.showLayer(card, false);
     (card.querySelector('#ez-retry') as HTMLButtonElement | null)?.focus();
   }
 
-  retry() { if (this.phase === 'dead') this.startLevel(this.levelIdx, { retry: true }); }
+  retry() { if (this.phase === 'dead') { if (this.final) this.startFinal({ retry: true }); else this.startLevel(this.levelIdx, { retry: true }); } }
+
+  /** Each missed challenge, rebuilt under other names from where it was asked. */
+  private comebacks(): Encounter[] {
+    const out = this.pending.map((p): Encounter => {
+      const k = variantCount(p.src) > 1 ? 1 + ((this.attempt + Math.floor(this.random() * 7)) % (variantCount(p.src) - 1)) : 0;
+      const st = stateBefore(variantLevel(p.src, k), p.id);
+      return { enemy: { kind: st.enemy.kind, name: `${st.enemy.name} is back`, blurb: 'You missed this earlier. Same skill, maybe other names.', rounds: [[st.challenge]] }, start: () => st.shell.clone(), tag: 'comeback', w: p.w };
+    });
+    this.pending = [];
+    return out;
+  }
+
+  /** End the run: the teaching card, then the title. */
+  endRun() {
+    if (!this.run.kills.size && !this.run.misses.size) { this.hooks.toTitle(); return; }
+    this.cancelTimers();
+    this.phase = 'review';
+    this.lowerTerminal();
+    this.world.removeEnemy();
+    document.getElementById('stage')?.classList.remove('dead');
+    const card = h('div', { class: 'card panel wide', role: 'dialog', 'aria-labelledby': 'ez-review-h', id: 'ez-review' },
+      h('h2', { id: 'ez-review-h' }, 'Run review'),
+      h('p', { class: 'muted' }, `${this.run.kills.size} command${this.run.kills.size === 1 ? '' : 's'} beaten · ${this.run.misses.size} missed. Everything you beat is kept in What you've learned on the title screen.`),
+      ...teachBlocks(this.run, { world: this.final ? null : this.wdef }),
+      h('div', { class: 'row', style: 'margin-top:1em' }, h('button', { class: 'btn primary', id: 'ez-review-title', onclick: () => this.hooks.toTitle() }, 'Back to the title ', h('span', { class: 'kbd' }, 'Enter'))));
+    this.showLayer(card, false);
+    (card.querySelector('#ez-review-title') as HTMLButtonElement | null)?.focus({ preventScroll: true });
+  }
 
   private afterKill() {
     this.world.setMode('walk');
     this.audio.setIntensity(0);
     this.enemyIdx++;
-    if (this.enemyIdx < this.level.enemies.length) this.walkToNext();
+    if (this.enemyIdx >= this.plan.length && this.pending.length) {
+      this.plan.push(...this.comebacks());
+      this.toast(h('span', {}, h('b', {}, '↺ Comeback. '), 'What you missed comes back now, under other names. No second try this time.'), 3600);
+    }
+    if (this.enemyIdx < this.plan.length) this.walkToNext();
     else this.levelDone();
   }
 
@@ -312,6 +491,7 @@ export class Game {
     this.audio.play('level');
     this.carried = { ...this.inv };
     const secs = (performance.now() - this.levelStart) / 1000;
+    if (this.final) { this.finalDone(secs); return; }
     const p = this.hooks.progress();
     const mode = this.hooks.settings().mode;
     const wp = p.worlds[this.wdef.id];
@@ -329,7 +509,7 @@ export class Game {
       h('h2', { id: 'ez-done-h' }, `${this.level.name}: clear`),
       h('div', { class: 'stats' }, h('div', {}, h('b', {}, `${secs.toFixed(1)} s`), 'time'), h('div', {}, h('b', {}, String(this.misses)), 'misses so far'), h('div', {}, h('b', {}, this.easy ? 'Easy' : 'Expert'), 'mode')),
       h('p', {}, `Next: ${next.name}. ${next.subtitle}.`),
-      h('div', { class: 'row' }, h('button', { class: 'btn primary', id: 'ez-next', onclick: () => this.startLevel(this.levelIdx + 1) }, 'Next level ', h('span', { class: 'kbd' }, 'Enter')), h('button', { class: 'btn', onclick: () => this.hooks.toTitle() }, 'Title')));
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', id: 'ez-next', onclick: () => this.startLevel(this.levelIdx + 1) }, 'Next level ', h('span', { class: 'kbd' }, 'Enter')), h('button', { class: 'btn', onclick: () => this.endRun() }, 'End run')));
     this.showLayer(card, false);
     (card.querySelector('#ez-next') as HTMLButtonElement | null)?.focus();
   }
@@ -342,7 +522,7 @@ export class Game {
     const mode = this.hooks.settings().mode;
     const allDone = WORLDS.every((w) => this.hooks.progress().worlds[w.id]?.done[mode]);
     const nextOpen = next && worldOpen(this.hooks.progress(), this.worldIdx + 1, mode);
-    const card = h('div', { class: 'card panel', role: 'dialog', 'aria-labelledby': 'ez-world-h' },
+    const card = h('div', { class: 'card panel wide', role: 'dialog', 'aria-labelledby': 'ez-world-h' },
       officialLogo('rhlogo-card'),
       h('div', { class: 'kicker mono', style: 'color:var(--accent);font-weight:750' }, '$ echo $?'),
       h('h2', { id: 'ez-world-h' }, W.clear.title),
@@ -351,11 +531,34 @@ export class Game {
       next
         ? h('p', {}, h('b', {}, `World ${next.n} is open: ${next.name}. `), `${next.tagline} (${next.skill})`)
         : h('p', {}, h('b', {}, allDone ? `All ${WORLDS.length} worlds clear in ${this.easy ? 'Easy' : 'Expert'}. ` : 'That was the last world. '), allDone ? (this.easy ? 'You know your way around a Linux shell. Ready for Expert mode? Shorter timers, no syntax hints.' : 'Expert, every world. You are the Operator.') : 'Go back for any world you skipped from the title screen.'),
+      ...teachBlocks(this.run, { world: W, cheat: true }),
       h('div', { class: 'row' },
+        next ? null : h('button', { class: 'btn primary', id: 'ez-final', onclick: () => this.startFinal() }, 'Take the Expert final ', h('span', { class: 'kbd' }, 'Enter')),
         nextOpen ? h('button', { class: 'btn primary', id: 'ez-nextworld', onclick: () => this.startLevel(0, { fresh: true, world: this.worldIdx + 1 }) }, `On to ${next.name} `, h('span', { class: 'kbd' }, 'Enter')) : null,
-        h('button', { class: nextOpen ? 'btn' : 'btn primary', id: 'ez-title', onclick: () => this.hooks.toTitle() }, 'Back to the title ', nextOpen ? null : h('span', { class: 'kbd' }, 'Enter'))));
+        h('button', { class: 'btn', id: 'ez-title', onclick: () => this.hooks.toTitle() }, 'Back to the title')));
     this.showLayer(card, false);
-    ((card.querySelector('#ez-nextworld') ?? card.querySelector('#ez-title')) as HTMLButtonElement | null)?.focus();
+    this.run = newRun();
+    ((card.querySelector('#ez-nextworld') ?? card.querySelector('#ez-final') ?? card.querySelector('#ez-title')) as HTMLButtonElement | null)?.focus({ preventScroll: true });
+  }
+
+  private finalDone(secs: number) {
+    this.phase = 'world';
+    this.world.setMode('walk');
+    const p = this.hooks.progress();
+    const best = p.best.final;
+    if (!best || secs < best) p.best.final = Math.round(secs * 10) / 10;
+    this.hooks.saveProgress(p);
+    const firstTry = this.plan.filter((e) => e.tag === 'final' && !this.tries.get(e.enemy.rounds[0][0].id)).length;
+    const card = h('div', { class: 'card panel wide', role: 'dialog', 'aria-labelledby': 'ez-final-h', id: 'ez-finalcard' },
+      officialLogo('rhlogo-card'),
+      h('div', { class: 'kicker mono', style: 'color:var(--accent);font-weight:750' }, '$ echo $?'),
+      h('h2', { id: 'ez-final-h' }, '0. The Expert final is done.'),
+      h('div', { class: 'stats' }, h('div', {}, h('b', {}, `${firstTry} of 10`), 'first try'), h('div', {}, h('b', {}, `${secs.toFixed(1)} s`), 'time'), h('div', {}, h('b', {}, String(this.deaths)), 'restarts')),
+      ...teachBlocks(this.run, { world: null }),
+      h('div', { class: 'row' }, h('button', { class: 'btn primary', id: 'ez-title', onclick: () => this.hooks.toTitle() }, 'Back to the title ', h('span', { class: 'kbd' }, 'Enter'))));
+    this.showLayer(card, false);
+    this.run = newRun();
+    (card.querySelector('#ez-title') as HTMLButtonElement | null)?.focus({ preventScroll: true });
   }
 
   // ------------------------------------------------------------------ power-ups
@@ -408,11 +611,16 @@ export class Game {
     if (e.key === 'Enter') {
       if (this.phase === 'intro') { e.preventDefault(); this.go(); return true; }
       if (this.phase === 'dead' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.retry(); return true; }
+      if (this.phase === 'missed' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.again(); return true; }
+      if (this.phase === 'review' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.hooks.toTitle(); return true; }
       if (this.phase === 'done' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.startLevel(this.levelIdx + 1); return true; }
       if (this.phase === 'world' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         const nx = this.worldIdx + 1;
-        if (nx < WORLDS.length && worldOpen(this.hooks.progress(), nx, this.hooks.settings().mode)) this.startLevel(0, { fresh: true, world: nx }); else this.hooks.toTitle();
+        if (this.final) this.hooks.toTitle();
+        else if (nx < WORLDS.length && worldOpen(this.hooks.progress(), nx, this.hooks.settings().mode)) this.startLevel(0, { fresh: true, world: nx });
+        else if (nx === WORLDS.length) this.startFinal();
+        else this.hooks.toTitle();
         return true;
       }
     }
@@ -431,9 +639,10 @@ export class Game {
   renderHud() {
     clear(this.where);
     const L = this.level;
-    const dots = h('div', { class: 'dots', 'aria-label': `Enemy ${Math.min(this.enemyIdx + 1, L.enemies.length)} of ${L.enemies.length}` });
-    L.enemies.forEach((_, i) => dots.append(h('i', { class: i < this.enemyIdx ? 'done' : i === this.enemyIdx ? 'now' : '' })));
-    this.where.append(h('b', {}, `${L.boss ? 'Boss' : `Level ${this.levelIdx + 1}`}: ${L.name}`), h('small', {}, `${this.easy ? 'Easy' : 'Expert'} · ${this.shell?.promptPath() ?? '~'}`), dots);
+    const n = this.plan.length || L.enemies.length;
+    const dots = h('div', { class: 'dots', 'aria-label': `Enemy ${Math.min(this.enemyIdx + 1, n)} of ${n}` });
+    for (let i = 0; i < n; i++) dots.append(h('i', { class: `${i < this.enemyIdx ? 'done' : i === this.enemyIdx ? 'now' : ''}${this.plan[i]?.tag ? ' extra' : ''}` }));
+    this.where.append(h('b', {}, this.final ? L.name : `${L.boss ? 'Boss' : `Level ${this.levelIdx + 1}`}: ${L.name}`), h('small', {}, `${this.easy ? 'Easy' : 'Expert'} · ${this.shell?.promptPath() ?? '~'}`), dots);
     clear(this.invEl);
     for (const k of ['coffee', 'tab', 'man', 'sudo'] as PowerKind[]) {
       const n = this.inv[k];
