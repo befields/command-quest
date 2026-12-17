@@ -21,6 +21,8 @@ export function rng(seed: number): Rng {
   };
 }
 
+/** A name as a grep pattern: backslashes and dots escaped. */
+const escapeDots = (s: string) => s.replace(/[\\.]/g, '\\$&');
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** A function that swaps every name in the table for its alternative number k (whole names only). */
@@ -32,7 +34,7 @@ export function renamer(vary: Record<string, string[]> | undefined, k: number): 
     if (to === name) continue;
     map.set(name, to);
     // the same name written as a grep pattern with escaped dots (old\.example\.lab)
-    if (name.includes('.')) map.set(name.replace(/\./g, '\\.'), to.replace(/\./g, '\\.'));
+    if (name.includes('.')) map.set(escapeDots(name), escapeDots(to));
   }
   if (!map.size) return (s) => s;
   const keys = [...map.keys()].sort((a, b) => b.length - a.length);

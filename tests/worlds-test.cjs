@@ -51,7 +51,7 @@ const THEME = arg('theme', 'light');
     check(MODE === 'easy' ? guides >= 5 : guides === 0, `World ${n}: ${guides} field guides (${MODE})`);
     check(reviews === 2, `World ${n}: level 2 mixed in 2 review rounds from earlier worlds (${reviews})`);
     check(await page.locator('#ez-cheat dt').count() >= 5 && await page.locator('#ez-cannow li').count() >= 2 && /Go deeper/.test(layer), `World ${n}: the clear card has a cheat sheet, "You can now…" and where to go deeper`);
-    if (n === 5) check(/man (systemctl|dnf|rpm)/.test(layer) && (await page.evaluate(() => window.__ez.edition) === 'redhat' ? /docs\.redhat\.com/.test(layer) : /dnf5\.readthedocs\.io/.test(layer)), 'World 5: the clear card points to the right dnf docs for the edition');
+    if (n === 5) check(/man (systemctl|dnf|rpm)/.test(layer) && (await page.evaluate(() => window.__ez.edition) === 'redhat' ? layer.includes('docs.redhat.com, Red Hat Enterprise Linux 10') : layer.includes('the dnf5 manual at dnf5.readthedocs.io')), 'World 5: the clear card points to the right dnf docs for the edition');
     await shot(page, `w${n}-clear`).catch(() => {});
     if (n === 5) {
       // the Expert final: ten goals from all five worlds, two each
