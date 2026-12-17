@@ -68,6 +68,7 @@ Every accepted command form is checked against the man pages and manuals and aga
 
 Pick a world on the title screen (each one opens when you clear the one before), choose Easy or Expert, and walk. When an enemy steps out, type the command it asks for and press `Enter`. The prompts start as "Type: `pwd`", move on to bash requests ("bash: list files") and end as plain goals ("show every file here, hidden ones too, in long format"); bosses want two or three commands on one clock.
 
+- **The field guide** (Easy): the first time a goal needs a command form you haven't beaten yet, a card shows it among four or five related forms, each with one line on what it does. The clock waits; press `Enter` and the card goes, then type it from memory. No guide on comebacks, review rounds or the Expert final, and none in Expert.
 - **A miss** stops the clock. A card says what happened, shows what your command printed, the syntax pattern and the man page line, and holds until you press `Enter`. Then you get the same enemy again with a full clock.
 - **A second miss** on the same enemy ends the attempt: the card shows the right answers (the standard forms) and why they work. The level starts again with other file names and a new enemy order, so read each goal instead of replaying from memory.
 - **Comebacks:** everything you missed comes back at the end of the level, under other names, with no second try and no hints.
@@ -128,7 +129,7 @@ The list lives in `src/game/worlds.ts`.
 | Archive Alley | 5.3 s / 9.3 s | goals: rename, move, copy a folder, remove |
 | The Runaway Log Blob (boss) | 4 s per command, 2 or 3 commands on one clock | goals and a first `&&` combination |
 
-- **Easy** (the default): the timer is 1.75 times longer, and on "Type:" prompts the command shows faintly behind your typing. Misses, comebacks and the run review work the same in both modes.
+- **Easy** (the default): the timer is 1.75 times longer, on "Type:" prompts the command shows faintly behind your typing, and new command forms get a field guide card first. Misses, comebacks and the run review work the same in both modes.
 - **Expert**: the short timer, no hints. The mode is kept in `localStorage`.
 - **Power-ups** on the path: coffee (+3 s, `Alt+C`), Tab completion (`Tab` finishes the command name), man page (`Alt+M` shows the syntax pattern), sudo shield (when you miss the same enemy twice, it saves the level once).
 - After a kill, one line explains the command. After a first miss, you see what happened, what your command printed, the syntax pattern and the man page line; after a second, the right answers and why.
@@ -217,7 +218,7 @@ node tests/run-all.cjs unit mutation offline   # some groups
 | `mutation` | breaks the shell or the judge 15 ways in a scratch copy; the unit tests must catch every one (`tests/mutation.mjs`) |
 | `offline` | strict CSP, no network APIs or web URLs in the file, the build guard fails on each network API, zero network requests in a session (`tests/offline-test.cjs`) |
 | `play-easy`, `play-expert` | a Playwright walk-through of every level and the boss, then the miss card, death and restart with new names, timeouts, power-ups, pause, the run review, Practice and settings (`tests/play-test.cjs`) |
-| `learning`, `learning-open` | following on-screen prompts alone does not clear a level; the end screen after a loss teaches; a missed goal comes back; the objectives match this README; the learned log (`tests/learning-test.cjs`) |
+| `learning`, `learning-open` | following on-screen prompts alone does not clear a level (field guides included); the guide fits a phone, light and dark; the end screen after a loss teaches; a missed goal comes back; the objectives match this README; the learned log (`tests/learning-test.cjs`) |
 | `worlds` | plays Worlds 2 to 5 start to finish with real key presses, with the review rounds, each world's cheat sheet, and the Expert final (`tests/worlds-test.cjs`) |
 | `worlds-open` | the same in the general edition, Expert, dark (`tests/worlds-test.cjs`) |
 | `editions` | the Red Hat and general editions: logo, fonts and trademark line only in the Red Hat one, light and dark, phone and desktop (`tests/editions-test.cjs`) |

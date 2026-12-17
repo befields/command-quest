@@ -18,12 +18,29 @@ async function typeAndRun(page, text) {
 
   // ---------------------------------------------------------------- the whole world
   await page.keyboard.press('Enter');
-  let kills = 0, commands = 0, formsUsed = new Set();
+  let kills = 0, commands = 0, guides = 0, formsUsed = new Set();
   const seenLevels = new Set();
   const t0 = Date.now();
   for (let guard = 0; guard < 200; guard++) {
-    const ph = await phase(page, ['intro', 'combat', 'done', 'world'], 90000);
+    const ph = await phase(page, ['intro', 'combat', 'guide', 'done', 'world'], 90000);
     if (ph === 'world') break;
+    if (ph === 'guide') {
+      guides++;
+      if (guides === 1) {
+        const g = await page.evaluate(() => ({ layer: window.__ez.layer, t: window.__ez.timeLeft, total: window.__ez.timeTotal }));
+        const forms = await page.locator('#ez-guide dt').count();
+        console.log(`     field guide: ${g.layer.slice(0, 240)}`);
+        check(MODE === 'easy', 'the field guide shows in Easy');
+        check(forms >= 4 && forms <= 5 && /the clock waits/i.test(g.layer), `the field guide shows ${forms} forms, each with what it does, and the clock waits`);
+        await page.waitForTimeout(1500);
+        check(await page.evaluate(() => window.__ez.timeLeft) === g.t && g.t === g.total, 'the clock does not run while the guide is up');
+        await shot(page, `play-${MODE}-guide`);
+      }
+      await page.keyboard.press('Enter');
+      await phase(page, 'combat');
+      check(await page.locator('#ez-guide').count() === 0 || guides > 1, 'Enter hides the guide before you type');
+      continue;
+    }
     if (ph === 'intro') { seenLevels.add(await page.evaluate(() => window.__ez.level)); await page.keyboard.press('Enter'); await phase(page, ['walk', 'spawn', 'combat']); continue; }
     if (ph === 'done') { await page.keyboard.press('Enter'); continue; }
     // combat
@@ -39,19 +56,20 @@ async function typeAndRun(page, text) {
     await page.evaluate(() => { const i = document.getElementById('ez-input'); i && i.focus(); });
     await typeAndRun(page, form);
     commands++;
-    const after = await phase(page, ['combat', 'between', 'kill', 'dead'], 20000);
-    if (after === 'dead') { check(false, `"${form}" should have won (${st.c.id}): ${await page.evaluate(() => window.__ez.layer)}`); break; }
+    const after = await phase(page, ['combat', 'guide', 'between', 'kill', 'dead', 'missed'], 20000);
+    if (after === 'dead' || after === 'missed') { check(false, `"${form}" should have won (${st.c.id}): ${await page.evaluate(() => window.__ez.layer)}`); break; }
     if (after === 'kill') {
       kills++;
       const toast = await page.evaluate(() => window.__ez.toast);
       if (kills === 1) check(/Exit 0\./.test(toast) && /working directory/.test(toast), `after a kill, one line explains the command ("${toast.slice(0, 70)}…")`);
       await page.waitForFunction(() => window.__ez.phase !== 'kill', null, { timeout: 20000 });
     }
-    if (after === 'between' || (after === 'combat' && commands > 0)) await page.waitForFunction(() => window.__ez.phase === 'combat' || window.__ez.phase === 'kill', null, { timeout: 20000 }).catch(() => {});
+    if (after === 'between' || (after === 'combat' && commands > 0)) await page.waitForFunction(() => ['combat', 'guide', 'kill'].includes(window.__ez.phase), null, { timeout: 20000 }).catch(() => {});
   }
   const world = await page.evaluate(() => window.__ez.phase);
   check(world === 'world', `World 1 finished in ${MODE} (${kills} enemies, ${commands} commands, ${formsUsed.size} different answer forms, ${Math.round((Date.now() - t0) / 1000)} s)`);
   check(kills === 19, `all 19 enemies defeated (got ${kills})`);
+  check(MODE === 'easy' ? guides >= 8 : guides === 0, `field guides: ${guides} (${MODE === 'easy' ? 'Easy, on each new form' : 'none in Expert'})`);
   check([0, 1, 2, 3].every((l) => seenLevels.has(l)), 'all three levels and the boss were played');
   check(/Shell Street is tidy/.test(await page.evaluate(() => window.__ez.layer)), 'world-clear card shown');
   check(/World 2 is open: Pipe Works/.test(await page.evaluate(() => window.__ez.layer)) && await page.locator('#ez-nextworld').count() === 1, 'world-clear card opens World 2 and offers to go on');

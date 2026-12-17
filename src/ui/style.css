@@ -170,7 +170,7 @@ code, .mono { font-family: var(--mono); }
 .stats div { background: var(--panel-2); border-radius: 12px; padding: 0.5em 0.7em; }
 .stats b { display: block; font-size: 1.3em; }
 .intro { text-align: center; }
-.intro .kicker { font-family: var(--mono); color: var(--accent); font-weight: 750; }
+.intro .kicker, #ez-guide .kicker { font-family: var(--mono); color: var(--accent); font-weight: 750; }
 .dots i.extra { border-radius: 2px; }
 /* ------------------------------------------------------------ learning: objectives, teaching cards, learned log */
 .learn { text-align: left; background: var(--panel-2); border-radius: 12px; padding: 0.55em 0.85em; margin: 0 0 0.8em; font-size: max(15px, 0.92em); line-height: 1.4; }
@@ -265,3 +265,9 @@ code, .mono { font-family: var(--mono); }
   .combat, .toast, .btn { transition: none; animation: none; }
   .logo .cursor { animation: none; }
 }
+/* the field guide card: command forms and what each does */
+.guide { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 0.45em 1em; margin: 0.8em 0 0; align-items: baseline; }
+.guide dt { margin: 0; }
+.guide dd { margin: 0; line-height: 1.4; }
+.guide code { font-family: var(--mono); background: var(--panel-2); padding: 0.1em 0.4em; border-radius: 6px; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .guide { grid-template-columns: 1fr; gap: 0.15em; } .guide dd { margin-bottom: 0.5em; } }

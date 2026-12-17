@@ -20,10 +20,11 @@ const THEME = arg('theme', 'light');
     check(await page.evaluate(() => window.__ez.world) === n && await page.evaluate(() => window.__ez.island) === `w${n}`, `World ${n}: picked on the title, island w${n} showing`);
     await shot(page, `w${n}-title`).catch(() => {});
     await page.keyboard.press('Enter');
-    let kills = 0, commands = 0, reviews = 0;
+    let kills = 0, commands = 0, reviews = 0, guides = 0;
     const levels = new Set();
     for (let guard = 0; guard < 300; guard++) {
-      const ph = await phase(page, ['intro', 'combat', 'done', 'world', 'dead'], 90000);
+      const ph = await phase(page, ['intro', 'combat', 'guide', 'done', 'world', 'dead'], 90000);
+      if (ph === 'guide') { guides++; await page.keyboard.press('Enter'); await phase(page, 'combat'); continue; }
       if (ph === 'world' || ph === 'dead') { if (ph === 'dead') check(false, `World ${n}: died: ${(await page.evaluate(() => window.__ez.layer)).slice(0, 300)}`); break; }
       if (ph === 'intro') { levels.add(await page.evaluate(() => window.__ez.level)); await page.keyboard.press('Enter'); await phase(page, ['walk', 'spawn', 'combat']); continue; }
       if (ph === 'done') { await page.keyboard.press('Enter'); continue; }
@@ -37,16 +38,17 @@ const THEME = arg('theme', 'light');
       await page.keyboard.type(form, { delay: 4 });
       await page.keyboard.press('Enter');
       commands++;
-      const after = await phase(page, ['combat', 'between', 'kill', 'dead', 'missed'], 20000);
+      const after = await phase(page, ['combat', 'guide', 'between', 'kill', 'dead', 'missed'], 20000);
       if (after === 'dead' || after === 'missed') { check(false, `World ${n}: "${form}" should have won (${st.c.id}): ${(await page.evaluate(() => window.__ez.layer)).slice(0, 200)}`); break; }
       if (after === 'kill') { kills++; await page.waitForFunction(() => window.__ez.phase !== 'kill', null, { timeout: 20000 }); }
-      if (after === 'between' || after === 'combat') await page.waitForFunction(() => ['combat', 'kill', 'done', 'world'].includes(window.__ez.phase), null, { timeout: 20000 }).catch(() => {});
+      if (after === 'between' || after === 'combat') await page.waitForFunction(() => ['combat', 'guide', 'kill', 'done', 'world'].includes(window.__ez.phase), null, { timeout: 20000 }).catch(() => {});
     }
     const layer = await page.evaluate(() => window.__ez.layer);
     check(await page.evaluate(() => window.__ez.phase) === 'world', `World ${n} finished in ${MODE}: ${kills} enemies, ${commands} commands, ${Math.round((Date.now() - t0) / 1000)} s`);
     check([0, 1, 2, 3].every((l) => levels.has(l)), `World ${n}: all three levels and the boss were played`);
     check(await page.locator('#ez-title').count() === 1 && layer.length > 40, `World ${n}: world-clear card shown ("${layer.slice(0, 80)}…")`);
     if (n < 5) check(await page.locator('#ez-nextworld').count() === 1, `World ${n}: card offers World ${n + 1}`);
+    check(MODE === 'easy' ? guides >= 5 : guides === 0, `World ${n}: ${guides} field guides (${MODE})`);
     check(reviews === 2, `World ${n}: level 2 mixed in 2 review rounds from earlier worlds (${reviews})`);
     check(await page.locator('#ez-cheat dt').count() >= 5 && await page.locator('#ez-cannow li').count() >= 2 && /Go deeper/.test(layer), `World ${n}: the clear card has a cheat sheet, "You can now…" and where to go deeper`);
     if (n === 5) check(/man (systemctl|dnf|rpm)/.test(layer) && (await page.evaluate(() => window.__ez.edition) === 'redhat' ? /docs\.redhat\.com/.test(layer) : /dnf5\.readthedocs\.io/.test(layer)), 'World 5: the clear card points to the right dnf docs for the edition');

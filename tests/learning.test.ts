@@ -55,6 +55,7 @@ test('a retry really looks different: other names in the prompts and files', () 
     const b = challenges(variantLevel(level, 1)).map((c) => c.prompt).join('|') + Object.keys(variantLevel(level, 1).fs).join('|');
     assert.notEqual(a, b, `${level.id}: variant 1 changes something the player sees`);
   }
+  assert.equal(renamer({ old: ['old', 'unused'] }, 1)('mv <old> <new> old/'), 'mv <old> <new> unused/');
   assert.equal(renamer({ notes: ['notes', 'memo'] }, 1)('cat notes-old xnotes notes/ notes'), 'cat notes-old xnotes memo/ memo');
   assert.equal(renamer({ 'a.example.lab': ['a.example.lab', 'b.example.lab'] }, 1)("grep -rl 'a\\.example\\.lab' a.example.lab"), "grep -rl 'b\\.example\\.lab' b.example.lab");
   assert.equal(renamer({ 'notes.txt': ['notes.txt', 'memo.txt'] }, 1)('cp notes.txt backup/notes.txt'), 'cp memo.txt backup/memo.txt');
@@ -175,4 +176,39 @@ test('Red Hat edition: every World 5 answer still wins on RHEL (DNF 4)', () => {
     const w5 = WORLDS.find((w) => w.n === 5)!;
     for (const level of w5.levels) playable(level, `rhel ${level.id}`);
   } finally { setDistro('fedora'); }
+});
+
+test('field guide: every form a goal asks for has a line, in every variant, and each card holds 4-5 forms with the right one', async () => {
+  const { GUIDE, guideFor } = await import('../src/game/guide.ts');
+  for (const world of WORLDS) for (const level of world.levels) for (let k = 0; k < variantCount(level); k++) {
+    const lv = variantLevel(level, k);
+    for (const c of challenges(lv)) {
+      if (c.tier < 2) continue;
+      assert.ok(GUIDE[c.pattern], `${c.id} v${k}: the guide explains "${c.pattern}"`);
+      const lines = guideFor(c, lv, world, rng(k + 1));
+      assert.ok(lines.length >= 4 && lines.length <= 5, `${c.id}: ${lines.length} forms on the card`);
+      assert.equal(lines.filter(([p]) => p === c.pattern).length, 1, `${c.id}: its own form once`);
+      assert.equal(new Set(lines.map(([p]) => p)).size, lines.length, `${c.id}: no form twice`);
+      assert.ok(lines.every(([, what]) => what.length > 10), `${c.id}: every form has a meaning`);
+    }
+  }
+  for (const [form, what] of Object.entries(GUIDE)) assert.ok(form.trim() && what.trim() && !/\.$/.test(what), `guide line for ${form}`);
+});
+
+test('field guide: look-alikes make you choose (go up one folder sits beside cd ~, cd - and cd <folder>)', async () => {
+  const { guideFor, EXTRA, GUIDE } = await import('../src/game/guide.ts');
+  const up = challenges(WORLD1.levels[0]).find((x) => x.id === 'cd-up')!;
+  const forms = guideFor(up, WORLD1.levels[0], WORLD1, rng(1)).map(([p]) => p);
+  for (const f of ['cd ..', 'cd ~', 'cd -', 'cd <folder>']) assert.ok(forms.includes(f), `the card has ${f}: ${forms.join(' · ')}`);
+  for (const f of Object.keys(EXTRA)) assert.ok(!GUIDE[f], `${f} is a look-alike, not a form a goal asks for`);
+  // a World 1 card never shows forms from later worlds
+  const later = ['grep', 'sort', 'uniq', 'wc', 'tail', 'cut', 'chmod', 'chown', 'find', 'systemctl', 'dnf', 'rpm'];
+  for (const c of challenges(WORLD1.levels[1]).filter((x) => x.tier >= 2)) for (const [p] of guideFor(c, WORLD1.levels[1], WORLD1, rng(2))) assert.ok(!later.includes(p.split(' ')[0]), `${c.id}: ${p}`);
+});
+
+test('field guide: the right form is not always in the same place', async () => {
+  const { guideFor } = await import('../src/game/guide.ts');
+  const c = challenges(WORLD1.levels[1]).find((x) => x.id === 'mkdir-backup')!;
+  const places = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((s) => guideFor(c, WORLD1.levels[1], WORLD1, rng(s)).findIndex(([p]) => p === c.pattern)));
+  assert.ok(places.size >= 3, `positions seen: ${[...places]}`);
 });

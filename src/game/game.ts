@@ -21,9 +21,13 @@ import type { Audio } from '../audio/audio.ts';
 import { Terminal } from '../ui/terminal.ts';
 import { h, clear, rich } from '../ui/dom.ts';
 import type { Settings, Progress } from '../store.ts';
-import { worldOpen, addLearned } from '../store.ts';
+import { worldOpen, addLearned, loadLearned } from '../store.ts';
+import { GUIDE, guideFor } from './guide.ts';
 
-export type Phase = 'idle' | 'intro' | 'walk' | 'spawn' | 'combat' | 'between' | 'kill' | 'missed' | 'dead' | 'done' | 'world' | 'review';
+const PATTERN_OF = new Map(WORLDS.flatMap((w) => w.levels.flatMap((l) => l.enemies.flatMap((e) => e.rounds.flat().map((c) => [c.id, c.pattern] as const)))));
+const patternOf = (id: string) => PATTERN_OF.get(id);
+
+export type Phase = 'idle' | 'intro' | 'walk' | 'spawn' | 'combat' | 'guide' | 'between' | 'kill' | 'missed' | 'dead' | 'done' | 'world' | 'review';
 /** One enemy on the path. A comeback, review or final enemy brings its own starting state. */
 export interface Encounter { enemy: Enemy; start?: () => Shell; tag?: 'comeback' | 'review' | 'final'; w?: string }
 /** A missed challenge waiting to come back: where it is from, so it can be rebuilt under other names. */
@@ -246,6 +250,7 @@ export class Game {
     const st = this.encounter.start;
     if (st) this.shell = st();
     this.startRound();
+    if (this.phase !== 'combat') return; // the field guide is up; it raises the terminal when it goes
     this.combat.classList.add('up');
     this.later(60, () => { if (this.phase === 'combat') this.term.focus(); });
   }
@@ -270,6 +275,39 @@ export class Game {
     this.term.setTime(this.timeLeft, this.timeTotal);
     this.hitTokens.clear();
     this.renderHud();
+    if (this.needsGuide(c)) this.openGuide(c);
+  }
+
+  /** Easy only, on a goal's first meeting: a form not beaten before (ever, or in this run) and not shown yet in this run.
+   *  Never on "Type:" prompts (the command is on screen), comebacks, review rounds or the Expert final (those check recall). */
+  private needsGuide(c: Challenge): boolean {
+    if (!this.easy || this.final || this.encounter.tag || c.tier < 2 || !GUIDE[c.pattern] || this.run.guided.has(c.pattern)) return false;
+    if ([...this.run.kills.keys()].some((id) => patternOf(id) === c.pattern)) return false;
+    return !Object.keys(loadLearned()).some((id) => patternOf(id) === c.pattern);
+  }
+
+  /** The field guide card: the goal, then its form among related ones. The clock waits; Enter hides it. */
+  private openGuide(c: Challenge) {
+    this.phase = 'guide';
+    this.run.guided.add(c.pattern);
+    this.lowerTerminal();
+    const lines = guideFor(c, this.level, this.wdef, this.random);
+    const card = h('div', { class: 'card panel', role: 'dialog', 'aria-labelledby': 'ez-guide-h', id: 'ez-guide' },
+      h('div', { class: 'kicker' }, 'Field guide · the clock waits'),
+      h('h2', { id: 'ez-guide-h' }, rich(c.prompt.replace(/^bash:\s*/, '').replace(/^dnf:\s*/, ''))),
+      h('p', { class: 'muted' }, 'One of these does it. Read them, pick it, then type it from memory: the guide goes away. Fill the <…> parts in from the goal.'),
+      h('dl', { class: 'guide' }, ...lines.flatMap(([form, what]) => [h('dt', {}, h('code', {}, form)), h('dd', {}, what)])),
+      h('div', { class: 'row', style: 'margin-top:1em' }, h('button', { class: 'btn primary', id: 'ez-guide-go', onclick: () => this.closeGuide() }, 'Got it ', h('span', { class: 'kbd' }, 'Enter'))));
+    this.showLayer(card, false);
+    (card.querySelector('#ez-guide-go') as HTMLButtonElement | null)?.focus({ preventScroll: true });
+  }
+
+  closeGuide() {
+    if (this.phase !== 'guide') return;
+    this.closeLayer();
+    this.phase = 'combat';
+    this.combat.classList.add('up');
+    this.later(60, () => { if (this.phase === 'combat') this.term.focus(); });
   }
 
   private lowerTerminal() { this.combat.classList.remove('up'); this.term.input.blur(); }
@@ -612,6 +650,7 @@ export class Game {
       if (this.phase === 'intro') { e.preventDefault(); this.go(); return true; }
       if (this.phase === 'dead' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.retry(); return true; }
       if (this.phase === 'missed' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.again(); return true; }
+      if (this.phase === 'guide' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.closeGuide(); return true; }
       if (this.phase === 'review' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.hooks.toTitle(); return true; }
       if (this.phase === 'done' && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); this.startLevel(this.levelIdx + 1); return true; }
       if (this.phase === 'world' && !(e.target instanceof HTMLButtonElement)) {

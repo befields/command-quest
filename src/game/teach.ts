@@ -8,8 +8,9 @@ import type { WorldDef } from './types.ts';
 
 export interface RunKill { id: string; w: string; prompt: string; answer: string; explain: string; commands: string[] }
 export interface RunMiss { id: string; w: string; prompt: string; typed: string; reason: string; right: string; explain: string; commands: string[]; count: number }
-export interface RunLog { kills: Map<string, RunKill>; misses: Map<string, RunMiss> }
-export const newRun = (): RunLog => ({ kills: new Map(), misses: new Map() });
+/** guided: the command forms the field guide has shown in this run */
+export interface RunLog { kills: Map<string, RunKill>; misses: Map<string, RunMiss>; guided: Set<string> }
+export const newRun = (): RunLog => ({ kills: new Map(), misses: new Map(), guided: new Set() });
 
 const worldOf = (id: string) => WORLDS.find((w) => w.id === id) ?? WORLDS[0];
 const goal = (p: string) => p.replace(/^Type:\s*(.*)$/, 'type `$1`').replace(/^bash:\s*/, '').replace(/^(\w+):\s*/, '');

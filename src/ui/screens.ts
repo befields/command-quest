@@ -106,6 +106,7 @@ export function helpBody(): Node[] {
     p('Whatever you missed comes back at the end of the level for one more try, with no second chance. Later worlds also bring back enemies from earlier worlds to review.'),
     p('Power-ups on the path: ☕ coffee (+3 s, `Alt+C`), ⇥ Tab (finishes the command name, `Tab`), 📖 man page (shows the syntax, `Alt+M`), 🛡 sudo shield (when you miss the same enemy twice, it saves the level once).'),
     p('Prompts get harder: first "Type: `pwd`", then "bash: list files", then a goal to work out. Later worlds chain commands with `|`, save output with `>`, and borrow root with `sudo`. In Easy, the command shows faintly behind your typing only while the prompt says "Type:".'),
+    p('In Easy, the first time a goal needs a command you haven\'t beaten yet, a field guide shows it among four or five related ones, each with what it does. The clock waits. Read, press `Enter`, and type it from memory. There is no guide on comebacks, review rounds or the Expert final.'),
     p('Every world-clear card has a cheat sheet. Every command you beat goes into What you\'ve learned, on the title screen and in the pause menu. Clear Service Harbor to open the Expert final: ten goals from all five worlds.'),
     p('`Esc` pauses (How to play is there too). The Practice room has no timer and a free shell to try anything.'),
   ];

@@ -41,12 +41,13 @@ async function typeAndRun(page, text) {
       await phase(page, 'intro');
     }
     await page.keyboard.press('Enter');
-    let misses = 0, comebacks = 0, typed = [], end = null, endTag = null;
+    let misses = 0, comebacks = 0, guides = 0, typed = [], end = null, endTag = null;
     for (let guard = 0; guard < 80; guard++) {
-      const ph = await phase(page, ['combat', 'missed', 'dead', 'done', 'walk', 'spawn', 'kill', 'between'], 60000);
+      const ph = await phase(page, ['combat', 'guide', 'missed', 'dead', 'done', 'walk', 'spawn', 'kill', 'between'], 60000);
+      if (ph === 'guide') { guides++; await page.keyboard.press('Enter'); await phase(page, 'combat'); continue; }
       if (ph === 'dead' || ph === 'done') { end = ph; break; }
       if (ph === 'missed') { misses++; await page.keyboard.press('Enter'); await phase(page, 'combat'); continue; }
-      if (ph !== 'combat') { await page.waitForFunction(() => ['combat', 'missed', 'dead', 'done'].includes(window.__ez.phase), null, { timeout: 30000 }); continue; }
+      if (ph !== 'combat') { await page.waitForFunction(() => ['combat', 'guide', 'missed', 'dead', 'done'].includes(window.__ez.phase), null, { timeout: 30000 }); continue; }
       const st = await page.evaluate(() => ({ c: window.__ez.challenge(), ghost: window.__ez.ghost, help: window.__ez.help, tag: window.__ez.tag }));
       if (!st.c) continue;
       if (st.tag === 'comeback') comebacks++;
@@ -60,7 +61,7 @@ async function typeAndRun(page, text) {
       await page.waitForTimeout(250);
     }
     console.log(`     ${level}: bot typed ${typed.length} commands (${typed.slice(0, 8).join(' · ')} …), ${misses} misses, ${comebacks} comebacks, ended ${end}`);
-    check(end === 'dead', `${level}: following on-screen prompts alone does not clear the level`);
+    check(end === 'dead', `${level}: following on-screen prompts alone does not clear the level, even with ${guides} field guide(s) shown first`);
     check(misses >= 1, `${level}: the bot got a miss card first, not an instant death`);
     if (level === 'Front Door') check(comebacks >= 1 && endTag === 'comeback', `${level}: the miss came back at the end of the level with no help, and that ended the run`);
 
@@ -86,13 +87,14 @@ async function typeAndRun(page, text) {
   {
     const { page, errors, ctx } = await open(browser, { mode: 'easy', theme: 'light', low: true, extra: 'seed=11', ...(FILE ? { file: FILE } : {}) });
     await page.keyboard.press('Enter'); await phase(page, 'intro'); await page.keyboard.press('Enter');
-    let missedId = null, cameBack = null, kills = 0;
+    let missedId = null, cameBack = null, kills = 0, guides = 0;
     for (let guard = 0; guard < 80; guard++) {
-      const ph = await phase(page, ['combat', 'missed', 'dead', 'done', 'walk', 'spawn', 'kill', 'between'], 60000);
+      const ph = await phase(page, ['combat', 'guide', 'missed', 'dead', 'done', 'walk', 'spawn', 'kill', 'between'], 60000);
+      if (ph === 'guide') { guides++; await page.keyboard.press('Enter'); await phase(page, 'combat'); continue; }
       if (ph === 'dead' || ph === 'done') break;
       if (ph === 'missed') { await page.keyboard.press('Enter'); await phase(page, 'combat'); continue; }
       if (ph === 'kill') { kills++; await page.waitForFunction(() => window.__ez.phase !== 'kill', null, { timeout: 20000 }); continue; }
-      if (ph !== 'combat') { await page.waitForFunction(() => ['combat', 'missed', 'dead', 'done'].includes(window.__ez.phase), null, { timeout: 30000 }); continue; }
+      if (ph !== 'combat') { await page.waitForFunction(() => ['combat', 'guide', 'missed', 'dead', 'done'].includes(window.__ez.phase), null, { timeout: 30000 }); continue; }
       const st = await page.evaluate(() => ({ c: window.__ez.challenge(), tag: window.__ez.tag, layer: window.__ez.layer }));
       if (!st.c) continue;
       if (st.tag === 'comeback') cameBack = st.c.id;
@@ -115,6 +117,34 @@ async function typeAndRun(page, text) {
     check(/pwd/.test(log) && /Shell Street/.test(log), 'the learned log keeps what was beaten, by world');
     await shot(page, 'learning-learned-log');
     check(errors.length === 0, `comeback: no page errors ${errors.slice(0, 3).join(' | ')}`);
+    await ctx.close();
+  }
+
+  // ---------------------------------------------------------------- 6. the field guide on a phone, light and dark
+  for (const theme of ['light', 'dark']) {
+    const { page, errors, ctx } = await open(browser, { width: 390, height: 844, mode: 'easy', theme, low: true, extra: 'seed=3', ...(FILE ? { file: FILE } : {}) });
+    await page.keyboard.press('Enter'); await phase(page, 'intro'); await page.keyboard.press('Enter');
+    for (let guard = 0; guard < 20; guard++) {
+      const ph = await phase(page, ['combat', 'guide', 'walk', 'spawn', 'kill'], 60000);
+      if (ph === 'guide') break;
+      if (ph !== 'combat') { await page.waitForFunction(() => ['combat', 'guide'].includes(window.__ez.phase), null, { timeout: 30000 }); continue; }
+      const c = await page.evaluate(() => window.__ez.challenge());
+      await typeAndRun(page, c.answers[0]);
+      await page.waitForTimeout(200);
+    }
+    check(await page.evaluate(() => window.__ez.phase) === 'guide', `390x844 ${theme}: the first goal with no command shown opens the field guide`);
+    const m = await page.evaluate(() => {
+      const card = document.getElementById('ez-guide'), sc = card.parentElement;
+      const small = [...card.querySelectorAll('dt, dd, p')].map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((f) => f < 12);
+      const wide = [...card.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).length;
+      return { overflow: sc.scrollWidth > sc.clientWidth + 1, small: small.length, wide };
+    });
+    check(!m.overflow && m.wide === 0 && m.small === 0, `390x844 ${theme}: the guide fits the phone, nothing off the side, no text under 12 px (${JSON.stringify(m)})`);
+    await shot(page, `learning-guide-390-${theme}`);
+    await page.locator('#ez-guide-go').click();
+    await phase(page, 'combat');
+    check(await page.locator('#ez-guide').count() === 0, `390x844 ${theme}: tapping Got it hides the guide`);
+    check(errors.length === 0, `guide ${theme}: no page errors ${errors.slice(0, 3).join(' | ')}`);
     await ctx.close();
   }
 

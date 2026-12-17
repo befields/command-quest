@@ -36,8 +36,9 @@ export function renamer(vary: Record<string, string[]> | undefined, k: number): 
   }
   if (!map.size) return (s) => s;
   const keys = [...map.keys()].sort((a, b) => b.length - a.length);
-  // a name is whole when no letter, digit, _, - or . sits right before it, and no letter, digit, _ or - right after it
-  const re = new RegExp(`(?<![A-Za-z0-9_.-])(${keys.map(esc).join('|')})(?![A-Za-z0-9_-])`, 'g');
+  // a name is whole when no letter, digit, _, - or . sits right before it, and no letter, digit, _ or - right after it;
+  // a <placeholder> in a pattern is never a name
+  const re = new RegExp(`(?<![A-Za-z0-9_.<-])(${keys.map(esc).join('|')})(?![A-Za-z0-9_>-])`, 'g');
   return (s) => s.replace(re, (m) => map.get(m) ?? m);
 }
 
