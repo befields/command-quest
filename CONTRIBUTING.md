@@ -7,6 +7,7 @@ Thanks for helping. Small pull requests are easiest to review: one idea per pull
 - New challenges for any of the five worlds, or ideas for a sixth (networking, processes, archives)
 - Commands the simulated shell gets wrong compared with real bash and coreutils
 - Enemies, props and music, built in the same rounded-toy style
+- Translations
 - Accessibility and small-screen fixes
 
 ## Build and test
@@ -19,7 +20,7 @@ npm run build   # unit tests, typecheck, then both editions → command-quest.ht
 npm test        # every test group: unit, mutation, offline, both play-throughs, every screen size
 ```
 
-A change to the shell or the judge needs a test in `tests/`. A new command form also needs a line in `tests/real-shell.test.ts`, which runs it in real bash. See the README for every test group.
+A change to the shell or the judge needs a test in `tests/`. A new command form also needs a line in `tests/real-shell.test.ts`, which runs it in real bash. See [`docs/development.md`](docs/development.md) for every test group.
 
 ## Two editions
 
@@ -33,6 +34,10 @@ The Red Hat edition (`command-quest.html`) shows the official logo and uses the 
 - Keyboard, touch, light and dark modes, Low graphics and reduced motion must keep working.
 - Text reaches the page only through `textContent`.
 - Official logos and fonts are used unaltered.
+
+## Found a bug?
+
+Open an issue with the world and level, the command you typed, what you expected and what happened, plus your browser and screen size. If the simulated shell disagrees with real bash, paste what real bash prints.
 
 ## Licence
 
