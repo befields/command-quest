@@ -1,5 +1,5 @@
 // Command Quest: entry point. Screens: title → game (levels) | practice; settings, help and pause as modals.
-// Hash options for checks: #fast=1 (quick walks and cards), #theme=light|dark, #q=low.
+// Hash options for checks: #fast=1 (quick walks and cards), #theme=light|dark, #q=low, #attract=0 (no idle demo).
 import './ui/style.css';
 import { applyEdition } from './brand.ts';
 import { Stage } from './render/stage.ts';
@@ -9,6 +9,7 @@ import { Game } from './game/game.ts';
 import { titleScreen, modal, settingsBody, helpBody, learnedBody, Practice } from './ui/screens.ts';
 import { h, clear } from './ui/dom.ts';
 import { loadSettings, saveSettings, loadProgress, saveProgress, worldOpen, WORLD_IDS, type Settings } from './store.ts';
+import { Attract, keyDelay, type DemoRun } from './demo.ts';
 import { WORLDS } from './game/worlds.ts';
 
 const hash = new URLSearchParams(location.hash.slice(1));
@@ -78,6 +79,7 @@ ui.append(screenEl);
 const setScreen = (el: HTMLElement | null) => { clear(screenEl); if (el) { el.style.pointerEvents = 'auto'; screenEl.append(el); } };
 
 function showTitle() {
+  attract?.titleShown();
   closeModal();
   game.stop(); practice = null;
   screen = 'title';
@@ -171,6 +173,58 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('pointerdown', () => audio.start(), { once: false });
 document.addEventListener('visibilitychange', () => { if (document.hidden && screen === 'game' && game.phase === 'combat') openPause(); });
 
+// ------------------------------------------------------------------ attract mode (see demo.ts)
+// The scripted player: World 1, Folder Row, on Expert timers. It reads each goal, then types the
+// standard answer (the first one the judge accepts) at a human pace and presses Enter.
+let demoSaved: { settings: string; progress: string; world: number } | null = null;
+async function demoScript(run: DemoRun) {
+  const t0 = performance.now();
+  let kills = 0, last = '';
+  await run.wait(2200);
+  if (game.phase === 'intro') (game.root.querySelector('.scrim .btn.primary') as HTMLButtonElement | null)?.click();
+  while (kills < 5 && performance.now() - t0 < 42000) {
+    await run.until(() => (game.phase === 'combat' && !!document.querySelector('.combat.up')) || game.phase === 'done' || game.phase === 'world', 60000); // a slow machine walks slowly
+    if (game.phase !== 'combat') break;
+    const key = `${game.enemyIdx}:${game.roundIdx}:${game.chIdx}`;
+    if (key === last) { await run.wait(120); continue; }
+    last = key;
+    await run.wait(550 + Math.random() * 350); // read the goal
+    const answer = game.challenge.answers[0];
+    game.term.set('');
+    for (const ch of answer) {
+      game.term.input.value += ch;
+      game.term.input.dispatchEvent(new InputEvent('input', { data: ch, inputType: 'insertText' }));
+      await run.wait(keyDelay(ch));
+    }
+    await run.wait(260);
+    game.submit(game.term.value);
+    if ((game.phase as string) === 'kill') { kills++; await run.until(() => game.phase !== 'kill', 8000); }
+  }
+  await run.wait(1800);
+}
+const attract = new Attract({
+  onTitle: () => screen === 'title' && !modalEl,
+  begin: () => {
+    demoSaved = { settings: JSON.stringify(settings), progress: JSON.stringify(progress), world: worldIdx };
+    settings.mode = 'expert';
+    audio.setVolumes(0, 0); // silent
+    closeModal(); setScreen(null);
+    screen = 'game';
+    ui.append(game.root);
+    game.startLevel(1, { fresh: true, world: 0 });
+  },
+  script: demoScript,
+  end: () => {
+    if (demoSaved) {
+      Object.assign(settings, JSON.parse(demoSaved.settings)); progress = JSON.parse(demoSaved.progress);
+      worldIdx = demoSaved.world; world.setWorld(WORLD_IDS[worldIdx]); audio.setWorld(WORLD_IDS[worldIdx]); // as it was, without saving
+      demoSaved = null;
+    }
+    applySettings();
+    showTitle();
+  },
+}, () => reduced.matches, undefined, hash.get('attract') !== '0');
+
 stage.onFrame = (dt) => { if (!stage.paused) game.update(dt * stage.timeScale); };
 showTitle();
 
@@ -190,6 +244,9 @@ window.__ez = {
   get timeTotal() { return game.timeTotal; },
   get inv() { return { ...game.inv }; },
   get mode() { return settings.mode; },
+  get demo() { return { on: attract.on, run: attract.run, loop: attract.loop }; },
+  demoIdle(ms: number) { attract.idleFor(ms); },
+  get audio() { return audio.running; },
   get quality() { return stage.quality; },
   get settled() { return world.settled && !!document.querySelector('.combat.up') && getComputedStyle(document.querySelector('.combat')!).transform === 'matrix(1, 0, 0, 1, 0, 0)'; },
   get theme() { return document.documentElement.dataset.theme; },

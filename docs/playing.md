@@ -27,6 +27,8 @@ Pick a world on the title screen (each one opens when you clear the one before),
 
 On a touch screen, tap the terminal to type and tap the power-up and pause buttons at the top right. The sudo shield works by itself.
 
+**Demo (attract mode).** Leave the title screen alone for 20 seconds and the game plays World 1 by itself, typing real answers at a person's pace, then goes back to the title. Any key, click, tap or gamepad button ends it at once (that press does nothing else). The demo saves nothing and is silent. With reduced motion turned on in your system it never starts by itself. For the arcade site and recordings, `command-quest.html?demo=1` starts it after about 2 seconds and loops it until the first input; add `&label=0` to hide the DEMO label.
+
 
 After all five, the **Expert final** checks it: ten goals, two from each world, on Expert timers with no hints.
 

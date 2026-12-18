@@ -12,6 +12,8 @@ const GROUPS = {
   'sizes-light': T('sizes-test.cjs', 'light'),
   'sizes-dark': T('sizes-test.cjs', 'dark'),
   editions: T('editions-test.cjs'),
+  demo: T('demo-test.cjs'),
+  'demo-open': T('demo-test.cjs', path.join(__dirname, '..', 'command-quest-open.html')),
   learning: T('learning-test.cjs'),
   'learning-open': T('learning-test.cjs', path.join(__dirname, '..', 'command-quest-open.html')),
   worlds: T('worlds-test.cjs'),

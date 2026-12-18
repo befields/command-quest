@@ -34,13 +34,14 @@ node tests/run-all.cjs unit mutation offline   # some groups
 | `worlds` | plays Worlds 2 to 5 start to finish with real key presses, with the review rounds, each world's cheat sheet, and the Expert final (`tests/worlds-test.cjs`) |
 | `worlds-open` | the same in the general edition, Expert, dark (`tests/worlds-test.cjs`) |
 | `editions` | the Red Hat and general editions: logo, fonts and trademark line only in the Red Hat one, light and dark, phone and desktop (`tests/editions-test.cjs`) |
+| `demo`, `demo-open` | attract mode: `?demo=1` plays World 1 within seconds with the DEMO label, `label=0` hides it, a key or a click goes back to the title without starting anything, nothing is saved, it is silent, 20 s idle starts it, reduced motion keeps it from starting by itself (`tests/demo-test.cjs`) |
 | `sizes-light`, `sizes-dark` | 390×844 to 2560×1440, full graphics: layout, text size, touch targets, screenshots in `shots/` (`tests/sizes-test.cjs`) |
 
 Set `CHROME_PATH` to run the browser checks in an installed Chrome instead of Playwright's Chromium.
 
 CI runs every group on every pull request and every push to main: the build (with the unit tests), the unit and mutation tests against the runner's real bash and GNU tools, and each browser group as its own job in headless Chrome. CodeQL, a gitleaks secret scan and a dependency review run alongside, and an OWASP ZAP scan of the built game runs on pushes to main and weekly.
 
-Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=light|dark`, `#q=low`, `#seed=N` (fixes the retry names and orders).
+Hash options for checks: `#fast=1` (quick walks; cards wait for Enter), `#theme=light|dark`, `#q=low`, `#seed=N` (fixes the retry names and orders), `#attract=0` (no idle demo: the checks set it so a slow page left on the title isn't taken over; the demo group leaves it on).
 
 ## Two editions
 

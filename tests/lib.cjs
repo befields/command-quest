@@ -17,7 +17,7 @@ async function launch() {
 }
 
 /** A page with the game loaded; `mode` is stored before the first script runs. */
-async function open(browser, { width = 1280, height = 720, mode = 'easy', theme = 'light', fast = true, low = false, extra = '', file = GAME } = {}) {
+async function open(browser, { width = 1280, height = 720, mode = 'easy', theme = 'light', fast = true, low = false, extra = '', file = GAME, attract = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, offline: true, colorScheme: theme });
   const page = await ctx.newPage();
   const errors = [];
@@ -25,7 +25,7 @@ async function open(browser, { width = 1280, height = 720, mode = 'easy', theme 
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   // seed the mode once per tab, so a reload keeps whatever the game stored
   await page.addInitScript((m) => { try { if (!sessionStorage.getItem('ez-seeded')) { localStorage.setItem('command-quest.mode', m); sessionStorage.setItem('ez-seeded', '1'); } } catch {} }, mode);
-  const hash = [fast ? 'fast=1' : '', `theme=${theme}`, low ? 'q=low' : '', extra].filter(Boolean).join('&');
+  const hash = [fast ? 'fast=1' : '', `theme=${theme}`, low ? 'q=low' : '', attract ? '' : 'attract=0', extra].filter(Boolean).join('&');
   await page.goto(`file://${file}#${hash}`);
   await waitFrames(page, 3);
   return { page, ctx, errors };
