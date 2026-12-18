@@ -71,6 +71,8 @@ Every accepted command form is checked against the man pages and real Fedora 45:
 
 **The goal:** clear each world's three levels and its boss. A miss stops the clock and shows what happened; a second miss shows the right answer and restarts the level with new file names. **Modes:** *Easy* gives longer timers and a field guide card for each new command, *Expert* has short timers and no hints, and the **Expert final** mixes all five worlds. Every rule and level: [`docs/playing.md`](docs/playing.md).
 
+**Demo:** leave the title alone for 20 seconds and the game plays World 1 by itself for about 40 seconds, reading each goal and typing the standard answer at human speed, then the title comes back. Any key, click, tap or gamepad button ends it (that press does nothing else). It saves nothing, makes no sound, and never starts by itself with reduced motion on (your system's setting, or Pause motion). `command-quest.html?demo=1` starts it after about 2 seconds and loops it; `&label=0` hides the DEMO label.
+
 ## Screenshots
 
 <table>
