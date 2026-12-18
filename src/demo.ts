@@ -46,6 +46,7 @@ export class Attract {
   private swallowPointer = false;
   private swallowUntil = 0;
   private padDown = false;
+  private polling = false;
   private tag: HTMLDivElement;
 
   private hooks: AttractHooks;
@@ -65,7 +66,8 @@ export class Attract {
       window.addEventListener(t, (e) => this.input(e), { capture: true, passive: false });
     }
     window.setInterval(() => this.tick(), 250);
-    requestAnimationFrame(() => this.pollPad());
+    // poll the gamepad only while one is connected (polling every frame costs time on slow machines)
+    window.addEventListener('gamepadconnected', () => { if (!this.polling) { this.polling = true; requestAnimationFrame(() => this.pollPad()); } });
   }
 
   /** Tests: pretend nobody has touched anything for ms. */
@@ -123,11 +125,11 @@ export class Attract {
   }
 
   private pollPad() {
-    let down = false;
-    try { for (const p of navigator.getGamepads?.() ?? []) if (p && p.buttons.some((b) => b.pressed)) down = true; } catch { /* blocked by a permissions policy */ }
+    let down = false, any = false;
+    try { for (const p of navigator.getGamepads?.() ?? []) if (p) { any = true; if (p.buttons.some((b) => b.pressed)) down = true; } } catch { /* blocked by a permissions policy */ }
     if (down) { this.lastInput = Date.now(); if (!this.padDown) { this.loop = false; if (this.on) this.stop(); } }
     this.padDown = down;
-    requestAnimationFrame(() => this.pollPad());
+    if (any) requestAnimationFrame(() => this.pollPad()); else { this.polling = false; this.padDown = false; }
   }
 }
 
