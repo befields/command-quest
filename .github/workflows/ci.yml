@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [offline, play-easy, play-expert, sizes-light, sizes-dark, editions, learning, learning-open]
+        group: [offline, play-easy, play-expert, sizes-light, sizes-dark, editions, demo, demo-open, learning, learning-open]
         worlds: [""]
         include:
           # the worlds groups play four whole worlds each, so each runs as two jobs of two worlds

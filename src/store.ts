@@ -38,7 +38,9 @@ const DEFAULTS: Settings = { mode: 'easy', lowGraphics: false, theme: 'auto', mu
 function read<T>(key: string): Partial<T> {
   try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as Partial<T>) : {}; } catch { return {}; }
 }
-function write(key: string, v: unknown) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } }
+/** On while the attract demo runs (and on a ?demo=1 page): nothing is saved. */
+export const storageLock = { on: false };
+function write(key: string, v: unknown) { if (storageLock.on) return; try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } }
 
 export function loadSettings(): Settings {
   const s = { ...DEFAULTS, ...read<Settings>(KEY_SETTINGS) };
@@ -51,6 +53,7 @@ export function loadSettings(): Settings {
 }
 export function saveSettings(s: Settings) {
   write(KEY_SETTINGS, s);
+  if (storageLock.on) return;
   try { localStorage.setItem(MODE_KEY, s.mode); } catch { /* none */ }
 }
 

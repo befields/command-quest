@@ -271,3 +271,11 @@ code, .mono { font-family: var(--mono); }
 .guide dd { margin: 0; line-height: 1.4; }
 .guide code { font-family: var(--mono); background: var(--panel-2); padding: 0.1em 0.4em; border-radius: 6px; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .guide { grid-template-columns: 1fr; gap: 0.15em; } .guide dd { margin-bottom: 0.5em; } }
+
+/* attract mode: the DEMO label */
+.demo-tag { position: fixed; z-index: 50; left: 50%; top: calc(0.8em + env(safe-area-inset-top)); transform: translateX(-50%); padding: 0.35em 1em; font-family: var(--mono); font-weight: 750; font-size: 0.85em; letter-spacing: 0.08em; color: var(--accent); border-color: var(--accent); white-space: nowrap; pointer-events: none; animation: demo-pulse 2.4s ease-in-out infinite; }
+.demo-tag[hidden] { display: none; }
+@keyframes demo-pulse { 50% { opacity: 0.75; } }
+@media (prefers-reduced-motion: reduce) { .demo-tag { animation: none; } }
+/* on a phone the top row is full (level card, power-ups): sit above the terminal instead */
+@media (max-width: 600px) { .demo-tag { top: auto; bottom: calc(40% + env(safe-area-inset-bottom)); } }
