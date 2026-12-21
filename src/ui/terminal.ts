@@ -96,7 +96,7 @@ export class Terminal {
     this.timer.setAttribute('aria-valuenow', String(Math.round(pct)));
     this.timer.classList.toggle('low', left < 3);
     this.timerText.textContent = '';
-    this.timerText.append(h('span', {}, `${Math.max(0, left).toFixed(1)} s`), h('span', {}, 'Enter to run · Tab for completion'));
+    this.timerText.append(h('span', {}, `${Math.max(0, left).toFixed(1)} s`), h('span', {}, 'Enter to run · Tab for completion · Shift+Tab leaves'));
   }
 
   echo(cmd: string, lines: Line[]) {

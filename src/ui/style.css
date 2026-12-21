@@ -92,6 +92,7 @@ code, .mono { font-family: var(--mono); }
 .worlds .world.on { border-color: var(--accent); }
 .worlds .world.on b { background: var(--accent); color: var(--accent-ink); }
 .worlds .world[disabled] { opacity: 0.5; cursor: not-allowed; }
+.worlds .world b.locked { padding: 0 0.45em; white-space: nowrap; }
 .tagline .wskill { display: block; font-size: 0.9em; }
 .plist h3.pworld { color: var(--accent); margin-top: 1em; }
 .levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0.8em 0; }

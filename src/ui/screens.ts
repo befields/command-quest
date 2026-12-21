@@ -5,7 +5,7 @@ import { Terminal } from './terminal.ts';
 import { roundSeconds, type Challenge } from '../game/types.ts';
 import { WORLDS, allChallenges } from '../game/worlds.ts';
 import { Shell } from '../shell/shell.ts';
-import { judge } from '../shell/judge.ts';
+import { judge, exitNote } from '../shell/judge.ts';
 import type { Settings, Progress, Mode } from '../store.ts';
 import { worldOpen, loadLearned } from '../store.ts';
 
@@ -30,7 +30,7 @@ export function titleScreen(o: { settings: Settings; progress: Progress; world: 
       'aria-label': `World ${w.n}: ${w.name}${done ? ' (cleared)' : ''}${open ? '' : ` (locked: clear World ${w.n - 1} first)`}`,
       title: open ? `${w.name}: ${w.skill}` : `Clear World ${w.n - 1} in ${mode === 'easy' ? 'Easy' : 'Expert'} to open ${w.name}`,
       onclick: () => o.onWorld(i),
-    }, h('b', {}, done ? '✓' : open ? String(w.n) : '🔒'), h('span', {}, w.name));
+    }, h('b', open ? {} : { class: 'locked' }, done ? '✓' : open ? String(w.n) : `${w.n} 🔒`), h('span', {}, w.name)); // locked worlds keep their number: on phones the name is hidden
   }));
   const levels = h('div', { class: 'levels' }, ...W.levels.map((L, i) => h('button', { class: 'btn', disabled: i > unlocked, 'aria-label': `${L.boss ? 'Boss' : `Level ${i + 1}`}: ${L.name}${i > unlocked ? ' (locked)' : ''}`, onclick: () => o.onPlay(i) },
     L.name, h('small', {}, `${L.boss ? 'Boss' : `Level ${i + 1}`}${o.progress.best[`${L.id}:${mode}`] ? ` · best ${o.progress.best[`${L.id}:${mode}`]} s` : i > unlocked ? ' · locked' : ''}`))));
@@ -163,7 +163,7 @@ export class Practice {
     this.term.input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.onExit(); }
       if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.run(this.term.value); }
-      if (e.key === 'Tab') e.preventDefault();
+      // Tab is not caught here: practice has no completion, and keyboard players need it to reach the list
     });
     this.term.input.addEventListener('input', () => this.sfx('key'));
     const first = this.items.findIndex((it) => it.world === WORLDS[world]);
@@ -220,7 +220,7 @@ export class Practice {
     clear(this.note);
     if (v.win) {
       this.sfx('finish');
-      this.note.append(h('b', {}, '✓ Exit 0. '), rich(c.explain), ' ');
+      this.note.append(h('b', {}, exitNote(v.result.code)), rich(c.explain), ' ');
       const next = h('button', { class: 'btn small', onclick: () => this.select(Math.min(this.items.length - 1, this.current + 1)) }, 'Next');
       this.note.append(next);
       this.term.set('');

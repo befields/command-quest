@@ -35,8 +35,13 @@ export const MODE_KEY = 'command-quest.mode';
 
 const DEFAULTS: Settings = { mode: 'easy', lowGraphics: false, theme: 'auto', music: 0.6, sound: 0.8 };
 
+/** A saved object, or {} for anything else (missing, corrupt, or a hand-edited null, array or number). */
 function read<T>(key: string): Partial<T> {
-  try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as Partial<T>) : {}; } catch { return {}; }
+  try {
+    const v = localStorage.getItem(key);
+    const o: unknown = v ? JSON.parse(v) : {};
+    return o && typeof o === 'object' && !Array.isArray(o) ? (o as Partial<T>) : {};
+  } catch { return {}; }
 }
 /** On while the attract demo runs (and on a ?demo=1 page): nothing is saved. */
 export const storageLock = { on: false };
@@ -49,6 +54,7 @@ export function loadSettings(): Settings {
   if (s.mode !== 'easy' && s.mode !== 'expert') s.mode = 'easy';
   if (!['auto', 'light', 'dark'].includes(s.theme)) s.theme = 'auto';
   s.music = clamp01(s.music); s.sound = clamp01(s.sound);
+  s.lowGraphics = s.lowGraphics === true;
   return s;
 }
 export function saveSettings(s: Settings) {
@@ -62,12 +68,12 @@ export function loadProgress(): Progress {
   const worlds: Record<string, WorldProgress> = {};
   for (const id of WORLD_IDS) {
     // progress saved before there were five worlds belongs to World 1
-    const w = p.worlds?.[id] ?? (id === 'w1' && p.unlocked ? { unlocked: p.unlocked, done: p.worldDone ?? { easy: false, expert: false } } : undefined);
+    const w = (p.worlds && typeof p.worlds === 'object' ? p.worlds[id] : undefined) ?? (id === 'w1' && p.unlocked ? { unlocked: p.unlocked, done: p.worldDone ?? { easy: false, expert: false } } : undefined);
     worlds[id] = { unlocked: { easy: num(w?.unlocked?.easy), expert: num(w?.unlocked?.expert) }, done: { easy: !!w?.done?.easy, expert: !!w?.done?.expert } };
   }
   return {
     worlds,
-    best: typeof p.best === 'object' && p.best ? Object.fromEntries(Object.entries(p.best).filter(([, v]) => typeof v === 'number')) : {},
+    best: typeof p.best === 'object' && p.best ? Object.fromEntries(Object.entries(p.best).filter(([, v]) => typeof v === 'number' && isFinite(v) && v > 0)) : {},
     current: typeof p.current === 'string' && WORLD_IDS.includes(p.current) ? p.current : 'w1',
   };
 }

@@ -145,7 +145,7 @@ function openPause() {
   const body = [
     h('p', {}, 'The clock is stopped.'),
     h('div', { class: 'row' },
-      h('button', { class: 'btn', onclick: () => { closeModal(); stage.paused = false; game.setPaused(false); game.startLevel(game.levelIdx, { retry: true }); } }, 'Restart level'),
+      h('button', { class: 'btn', onclick: () => { closeModal(); stage.paused = false; game.setPaused(false); if (game.final) game.startFinal({ retry: true }); else game.startLevel(game.levelIdx, { retry: true }); } }, game.final ? 'Restart the final' : 'Restart level'),
       h('button', { class: 'btn', onclick: () => openModal(modal('How to play', helpBody(), () => openPause2(), 'Back')) }, 'How to play'),
       h('button', { class: 'btn', onclick: () => openModal(modal("What you've learned", learnedBody(), () => openPause2(), 'Back')) }, "What you've learned"),
       h('button', { class: 'btn', onclick: () => openSettings(() => openPause2()) }, 'Settings'),
@@ -228,9 +228,10 @@ const attract = new Attract({
 stage.onFrame = (dt) => { if (!stage.paused) game.update(dt * stage.timeScale); };
 showTitle();
 
-// Test hook (read-only views plus a few helpers for the automated checks).
+// Test hook (read-only views plus a few helpers for the automated checks). Only for automated browsers
+// (navigator.webdriver): players can't use it to read answers or add time.
 declare global { interface Window { __ez: unknown } }
-window.__ez = {
+if (navigator.webdriver) window.__ez = {
   get frames() { return stage.frames; },
   get screen() { return screen; },
   get phase() { return game.phase; },
