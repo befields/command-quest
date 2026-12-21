@@ -2,6 +2,20 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /** Small seeded random numbers, so the town looks the same every time (and in screenshots). */
+/** Free the GPU memory of everything under root (geometries, materials, their textures). A shared geometry or
+ *  material that is still on screen elsewhere just uploads again when next drawn. Booth machines run the attract
+ *  demo for hours, so every enemy, pickup and effect that leaves the scene goes through this. */
+export function disposeTree(root: THREE.Object3D) {
+  const geos = new Set<THREE.BufferGeometry>(), mats = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.geometry) geos.add(m.geometry);
+    if (m.material) for (const x of Array.isArray(m.material) ? m.material : [m.material]) mats.add(x);
+  });
+  for (const g of geos) g.dispose();
+  for (const mat of mats) { for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose(); mat.dispose(); }
+}
+
 export function rng(seed: number) {
   let s = seed >>> 0;
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

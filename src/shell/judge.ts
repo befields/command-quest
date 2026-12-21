@@ -45,7 +45,7 @@ export function judge(before: Shell, answer: string, goal: Goal, typed: string):
   const miss = (reason: string): Verdict => ({ win: false, reason, result, after, expected });
 
   if (typed.trim() === '') return miss('Nothing was typed.');
-  if (!okCodes.includes(result.code)) return miss(`The command failed (exit status ${result.code}). Exit 0 means success.`);
+  if (!okCodes.includes(result.code)) return miss(okCodes.includes(0) ? `The command failed (exit status ${result.code}). Exit 0 means success.` : `That ended with exit status ${result.code}. For this job the expected status is ${okCodes.join(' or ')}.`);
 
   const a = after.snapshot(), b = expected.snapshot();
   if (a.join('\n') !== b.join('\n')) {
@@ -173,4 +173,9 @@ export function tokenHit(before: Shell, commands: string[], line: string): boole
   if (sh.fs.get(parts)) return true;
   if (['mkdir', 'cp', 'mv', 'touch', 'tee'].includes(cmdTok)) { const par = sh.fs.get(parts.slice(0, -1)); return !!par && par.kind === 'dir'; }
   return false;
+}
+
+/** The ✓ line for a solved challenge: the real exit status, since some jobs (systemctl status of a stopped service) succeed with a non-zero one. */
+export function exitNote(code: number): string {
+  return code === 0 ? '✓ Exit 0. ' : `✓ Exit ${code}, the expected status here. `;
 }

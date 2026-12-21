@@ -7,7 +7,7 @@ import { buildTown, LEVEL_SPANS, type Town } from './town.ts';
 import { THEMES } from './themes.ts';
 import { buildHero, buildEnemy, buildPickup, castOrigin, bigKinds, type Hero, type EnemyActor } from './actors.ts';
 import { Fx, HIT_COLORS } from './fx.ts';
-import { damp, easeOutBack } from './util.ts';
+import { damp, easeOutBack, disposeTree } from './util.ts';
 import type { EnemyKind, PowerKind } from '../game/types.ts';
 
 type CamMode = 'title' | 'walk' | 'combat' | 'practice';
@@ -136,7 +136,7 @@ export class World implements View {
   }
 
   setPickups(list: { u: number; kind: PowerKind }[]) {
-    for (const p of this.pickups) this.scene.remove(p.obj);
+    for (const p of this.pickups) { this.scene.remove(p.obj); disposeTree(p.obj); }
     this.pickups = list.map((l) => {
       const obj = buildPickup(l.kind);
       const pt = this.town.curve.getPointAt(l.u);
@@ -167,7 +167,7 @@ export class World implements View {
     this.enemyAnim = { kind: 'die', t: 0, done };
     this.shakeT = 0.35;
   }
-  removeEnemy() { if (this.enemy) this.scene.remove(this.enemy.group); this.enemy = null; this.enemyAnim = null; }
+  removeEnemy() { if (this.enemy) { this.scene.remove(this.enemy.group); disposeTree(this.enemy.group); } this.enemy = null; this.enemyAnim = null; }
 
   /** A glowing hit from the hero's cursor to the enemy. */
   cast(kind: keyof typeof HIT_COLORS, onHit?: () => void) {

@@ -8,7 +8,7 @@
 // worlds, and the Expert final asks ten goals from all five worlds on Expert timers.
 // Power-ups: coffee (+3 s), Tab completion, man page, sudo shield.
 import { Shell } from '../shell/shell.ts';
-import { judge, tokenHit, type Verdict } from '../shell/judge.ts';
+import { judge, tokenHit, exitNote, type Verdict } from '../shell/judge.ts';
 import { roughTokens } from '../shell/parse.ts';
 import { isValidOption } from '../shell/options.ts';
 import { roundSeconds, type Challenge, type Enemy, type Level, type PowerKind, type WorldDef } from './types.ts';
@@ -340,13 +340,15 @@ export class Game {
   private onKey(e: KeyboardEvent) {
     // Esc, Alt+C and Alt+M are handled once, by the window listener (onGlobalKey)
     if (this.phase !== 'combat' || this.paused) {
-      // Outside a fight the terminal does nothing with Enter or Tab. A fresh Enter goes on to the
+      // Outside a fight the terminal does nothing with Enter. A fresh Enter goes on to the
       // window listener (Retry, Next level) in case focus was left here; a held-down repeat does not.
-      if (e.key === 'Tab' || e.key === 'Enter') e.preventDefault();
-      if (e.key === 'Tab' || (e.key === 'Enter' && e.repeat)) e.stopPropagation();
+      // Tab is left alone, so keyboard players can move to the buttons.
+      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Enter' && e.repeat) e.stopPropagation();
       return;
     }
-    if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); this.useTab(); return; }
+    // Tab completes the command name; Shift+Tab is never caught, so focus can always leave the terminal
+    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); this.useTab(); return; }
     // stopPropagation: the same Enter must not reach the window listener (it would press Retry on the death card)
     if (e.key === 'Enter' && !e.altKey) { e.preventDefault(); e.stopPropagation(); this.submit(this.term.value); }
   }
@@ -386,7 +388,7 @@ export class Game {
         this.world.killEnemy(() => this.later(1500, () => this.afterKill()));
       });
       this.lowerTerminal();
-      this.toast(h('span', {}, h('b', {}, '✓ Exit 0. '), rich(c.explain)), 3200);
+      this.toast(h('span', {}, h('b', {}, exitNote(v.result.code)), rich(c.explain)), 3200);
       return;
     }
     this.miss(v.reason, v);
